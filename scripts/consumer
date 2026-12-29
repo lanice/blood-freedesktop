@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Run in nix develop. Each client starts outside the checkout and all caches.
+# Run from the checkout root in nix develop. Only committed code is visible.
 set -euo pipefail
 revision=$(git rev-parse --verify HEAD)
 work=$(mktemp -d)
@@ -8,45 +8,86 @@ git init -q --bare "$work/lib.git"
 git -C "$work/lib.git" fetch -q --no-tags "$PWD" "$revision"
 git -C "$work/lib.git" update-ref refs/heads/candidate "$revision"
 git -C "$work/lib.git" symbolic-ref HEAD refs/heads/candidate
-git archive "$revision" scripts/private tests/peer.py tests/transport.py tests/session/main.blood tests/portal.py tests/portal/main.blood examples/choose/main.blood | tar -x -C "$work"
+git archive "$revision" scripts/private scripts/keyring tests examples | tar -x -C "$work"
 cd "$work"
-export HOME=$work/home XDG_CACHE_HOME=$work/cache GIT_TERMINAL_PROMPT=0 BLOOD_PKG_ALLOW_LOCAL=1
-mkdir "$HOME" client
-cd client
-cp ../tests/session/main.blood .
-cp ../tests/portal/main.blood portal.blood
-cp ../examples/choose/main.blood choose.blood
-export BLOOD_PKG_CACHE=$work/fresh
-cat >package.blood <<'BLOOD'
+export GIT_TERMINAL_PROMPT=0 BLOOD_PKG_ALLOW_LOCAL=1
+for mode in portal secrets both; do
+  mkdir "$mode"
+  (
+    cd "$mode"
+    export HOME=$work/home-$mode XDG_CACHE_HOME=$work/cache-$mode BLOOD_PKG_CACHE=$work/fresh-$mode
+    mkdir "$HOME"
+    cp ../tests/session/main.blood .
+    cat >package.blood <<'BLOOD'
 Package {
     name: "transport"
     toolchain: "0.0.26"
-    caps: [.Clock, .Env, .Random, .Stdio]
+    caps: [.Clock, .Env, .Stdio]
 }
 BLOOD
-blood pkg add "file://$work/lib.git" --rev "$revision" --name freedesktop.session --path session --caps Clock,Env --allow-ffi
-blood pkg add "file://$work/lib.git" --rev "$revision" --name freedesktop.portal --path portal --caps Clock,Env,Random --allow-ffi
-blood pkg lock
-grep -Fq "$revision" package.lock
-grep -Fq '3cdae9c1bce764a030183026bdbfbc0dddd2ff38' package.lock
-cp package.lock pinned
-export BLOOD_PKG_CACHE=$work/second
-blood pkg fetch
-mv "$work/lib.git" "$work/removed"
-export BLOOD_OFFLINE=1
-blood pkg fetch --offline
-blood check
-blood lint
-blood build transport.main --release -o transport
-env -u LD_LIBRARY_PATH ../scripts/private python3 ../tests/transport.py "$PWD/transport"
-blood build portaltest.main --release -o portal
-blood build choose.main --release -o choose
-env -u LD_LIBRARY_PATH ../scripts/private python3 ../tests/portal.py "$PWD/portal" "$PWD/choose"
-ldd ./choose > links
-if grep -E "not found|libsecret|libcrypto|libgtk" links; then exit 1; fi
-cmp pinned package.lock
-cp package.blood granted
-sed 's/allow_ffi: true/allow_ffi: false/' granted >package.blood
-if blood check >diag 2>&1; then exit 1; fi
-grep -qi allow_ffi diag
-echo "Git consumer passed at $revision"
+    if [[ $mode != secrets ]]; then
+      sed -i 's/\.Stdio]/.Stdio, .Random]/' package.blood
+    fi
+    add_package() {
+      blood pkg add "file://$work/lib.git" --rev "$revision" --name "freedesktop.$1" --path "$1" --caps "$2" --allow-ffi
+    }
+    add_package session Clock,Env
+    if [[ $mode != secrets ]]; then
+      add_package portal Clock,Env,Random
+      cp ../tests/portal/main.blood portal.blood
+      cp ../examples/choose/main.blood choose.blood
+    fi
+    if [[ $mode != portal ]]; then
+      add_package secrets Clock,Env
+      cp ../tests/keyring/main.blood keytest.blood
+      cp ../examples/secret/main.blood secret.blood
+    fi
+    blood pkg lock
+    grep -Fq "$revision" package.lock
+    grep -Fq '3cdae9c1bce764a030183026bdbfbc0dddd2ff38' package.lock
+    cp package.lock pinned
+    export BLOOD_PKG_CACHE=$work/second-$mode
+    blood pkg fetch
+    mv "$work/lib.git" "$work/removed"
+    export BLOOD_OFFLINE=1
+    blood pkg fetch --offline
+    blood check
+    blood lint
+    blood build transport.main --release -o transport
+    env -u LD_LIBRARY_PATH ../scripts/private python3 ../tests/transport.py "$PWD/transport"
+    if [[ $mode != secrets ]]; then
+      blood build portaltest.main --release -o portal
+      blood build choose.main --release -o choose
+      env -u LD_LIBRARY_PATH ../scripts/private python3 ../tests/portal.py "$PWD/portal" "$PWD/choose"
+      ldd ./choose > links
+      if grep -E "not found|libsecret|libgtk" links; then exit 1; fi
+      if [[ $mode == portal ]] && grep -E 'libcrypto|freedesktop.secrets' links package.lock; then exit 1; fi
+    fi
+    if [[ $mode != portal ]]; then
+      blood build keytest.main --release -o keytest
+      blood build example.main --release -o example
+      env -u LD_LIBRARY_PATH ../scripts/private python3 ../tests/keyring.py "$PWD/keytest"
+      env -u LD_LIBRARY_PATH ../scripts/private timeout 35 bash ../scripts/keyring "$PWD/example" "$PWD/keytest"
+      ldd ./example >links
+      grep libcrypto.so.3 links
+      if grep -E 'not found|libsecret|libgtk' links; then exit 1; fi
+      if [[ $mode == secrets ]] && grep -q freedesktop.portal package.lock; then exit 1; fi
+    fi
+    cmp pinned package.lock
+    cp package.blood granted
+    for dep in session portal secrets; do
+      if ! grep -q "freedesktop.$dep" granted; then continue; fi
+      sed "/name: \"freedesktop.$dep\"/s/allow_ffi: true/allow_ffi: false/" granted >package.blood
+      if blood check >diag 2>&1; then exit 1; fi
+      grep -qi allow_ffi diag
+      for cap in Clock Env Random; do
+        if [[ $cap == Random && $dep != portal ]]; then continue; fi
+        sed "/name: \"freedesktop.$dep\"/ { s/[.]${cap}, //;s/, [.]${cap}//; }" granted >package.blood
+        if blood check >diag 2>&1; then exit 1; fi
+        grep -qi "capability $cap" diag
+      done
+    done
+    mv "$work/removed" "$work/lib.git"
+    echo "Git consumer ($mode) passed at $revision"
+  )
+done
