@@ -65,6 +65,10 @@ async def main(binary):
             return Message.new_method_return(m, "aoo", [[], path])
         if m.member == "Delete":
             assert m.path in unlocked
+            if mode == "vanished":
+                return Message.new_error(
+                    m, "org.freedesktop.Secret.Error.NoSuchObject", "gone"
+                )
             if mode != "remaining":
                 unlocked.remove(m.path)
             return Message.new_method_return(
@@ -117,14 +121,21 @@ async def main(binary):
         "timeout",
         "lost",
         "delete",
+        "vanished",
         "remaining",
         "unlock",
     ]:
         os.environ["MODE"] = mode
         calls = []
         dismissed.clear()
-        unlocked = [ITEM] if mode in ("search", "locked", "delete", "remaining") else []
-        locked = [] if mode in ("absent", "delete", "remaining") else [LOCKED]
+        unlocked = (
+            [ITEM]
+            if mode in ("search", "locked", "delete", "remaining", "vanished")
+            else []
+        )
+        locked = (
+            [] if mode in ("absent", "delete", "remaining", "vanished") else [LOCKED]
+        )
         await run(binary)
         if mode in ("plain", "reject", "create"):
             assert calls.count("OpenSession") == 1 and "CreateItem" not in calls
@@ -132,7 +143,9 @@ async def main(binary):
             await asyncio.wait_for(dismissed.wait(), 1)
         if mode == "lost":
             await bus.request_name(NAME)
-        if mode in ("locked", "delete", "remaining", "unlock"):
+        if mode == "vanished":
+            assert calls.count("Delete") == 1 and calls.count("SearchItems") == 1
+        elif mode in ("locked", "delete", "remaining", "unlock"):
             assert calls.count("Delete") == 1 and calls.count("SearchItems") == 2
         else:
             assert "Delete" not in calls
