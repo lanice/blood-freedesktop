@@ -34,6 +34,8 @@
         clang
         pkgs.gitMinimal
         pkgs.dbus
+        pkgs.gnome-keyring
+        pkgs.glib.bin
         (pkgs.python3.withPackages (p: [ p.dbus-fast ]))
       ];
       deps = pkgs.stdenvNoCC.mkDerivation {

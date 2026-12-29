@@ -1,4 +1,4 @@
 Workspace {
-    members: ["tests/stack", "tests/session", "session", "portal", "examples/choose", "tests/portal", "secrets", "tests/keyring"]
+    members: ["tests/stack", "tests/session", "session", "portal", "examples/choose", "tests/portal", "secrets", "tests/keyring", "examples/secret"]
     toolchain: "0.0.26"
 }

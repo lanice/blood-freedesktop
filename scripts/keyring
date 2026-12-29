@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# Run only under scripts/private. The caller supplies absolute executables.
+set -euo pipefail
+[[ $HOME == /tmp/blood-bus.* && $XDG_RUNTIME_DIR == "$HOME" && -S $HOME/bus ]]
+[[ $DBUS_SESSION_BUS_ADDRESS == "unix:path=$HOME/bus,guid="* && $DBUS_SESSION_BUS_ADDRESS != *";"* ]]
+cd "$HOME"
+printf disposable | gnome-keyring-daemon --unlock --components=secrets \
+  --control-directory="$HOME/keyring" --foreground >daemon.log 2>&1 &
+daemon=$!
+trap 'kill "$daemon" 2>/dev/null || true; wait "$daemon" || true' EXIT
+gdbus wait --session --timeout 8 org.freedesktop.secrets
+timeout 10 "$1"
+echo 'Encrypted GNOME Keyring binary round trip passed'
