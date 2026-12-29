@@ -6,3 +6,5 @@
 - Tests use dbus-daemon and Python dbus-fast as independent implementations.
 
 The dependency license only covers the upstream material. The owner has yet to select terms for blood-freedesktop.
+
+The optional secrets package links [OpenSSL 3](https://openssl-library.org/) (Apache-2.0, [terms](https://github.com/openssl/openssl/blob/master/LICENSE.txt)). EVP performs the key agreement, validation, HKDF, AES-CBC and padding required by the [Secret Service transfer specification](https://specifications.freedesktop.org/secret-service/latest/ch07s03.html). The algorithm is dictated by that protocol. No plaintext fallback is offered. The legacy group and unauthenticated transfer cipher require a trusted local session bus and keyring.

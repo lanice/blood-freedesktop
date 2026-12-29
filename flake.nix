@@ -26,6 +26,7 @@
         '';
       };
       session = pkgs.callPackage ./nix/session.nix { };
+      secrets = pkgs.callPackage ./nix/secrets.nix { };
       clang = pkgs.llvmPackages_21.clang;
       tools = [
         (pkgs.callPackage ./nix/portal.nix { })
@@ -65,16 +66,21 @@
     {
       packages.x86_64-linux.blood = blood;
       packages.x86_64-linux.default = session;
+      packages.x86_64-linux.secrets = secrets;
       checks.x86_64-linux.private =
         pkgs.runCommand "blood-freedesktop-check"
           (
             env
             // {
               nativeBuildInputs = tools;
-              buildInputs = [ session ];
+              buildInputs = [
+                session
+                secrets
+              ];
             }
           )
           ''
+            export NIX_LDFLAGS="-rpath ${pkgs.openssl.out}/lib $NIX_LDFLAGS"
             export HOME=$TMPDIR BLOOD_PKG_CACHE=$TMPDIR/packages BLOOD_OFFLINE=1
             cp -r --no-preserve=mode ${deps} "$BLOOD_PKG_CACHE"
             cp -r ${self} source
@@ -87,7 +93,11 @@
       devShells.x86_64-linux.default = pkgs.mkShell (
         env
         // {
-          buildInputs = [ session ];
+          buildInputs = [
+            session
+            secrets
+          ];
+          shellHook = ''export NIX_LDFLAGS="-rpath ${pkgs.openssl.out}/lib $NIX_LDFLAGS"'';
           packages = tools ++ [
             pkgs.nixfmt
             pkgs.ruff
