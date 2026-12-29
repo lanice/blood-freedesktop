@@ -1,6 +1,6 @@
 namespace freedesktop.session
 
-pub shareable extern service Socket {
+priv shareable extern service Linux {
     fn uid() -> u32 = "bds_uid"
     fn open(name: [u8], abstract: bool) -> i32 = "bds_open"
     fn close(fd: i32) = "bds_close"
@@ -8,6 +8,8 @@ pub shareable extern service Socket {
     fn read(fd: i32, mut data: [u8]) -> i32 = "bds_read"
     fn wait(fd: i32, writing: bool, ms: i32) -> bool = "bds_wait"
 }
+
+pub bundle Socket = { Linux }
 
 pub struct Options {
     pub address: str
@@ -39,7 +41,7 @@ pub linear struct Bus {
     priv received: u64 = 0
 }
 
-pub fn Bus.close(move b: Bus) needs { Socket } { let Bus { fd, .. } = b; Socket.close(fd) }
+pub fn Bus.close(move b: Bus) needs { Socket } { let Bus { fd, .. } = b; Linux.close(fd) }
 pub fn Bus.unique(b: Bus) -> str { b.link.unique.clone() }
 
 priv fn check(end: u64, cancelled: () -> bool) needs { std.sys.Clock } fails { Error } {
@@ -50,7 +52,7 @@ priv fn check(end: u64, cancelled: () -> bool) needs { std.sys.Clock } fails { E
 priv fn wait(b: Bus, writing: bool) needs { Socket, std.sys.Clock } fails { Error } {
     let left = b.end.saturating_sub(std.sys.Clock.now())
     let ms = std.num.min(20u64, left / 1000000 + 1)
-    if !Socket.wait(b.fd, writing, ms.to_i32()) { fail .Lost }
+    if !Linux.wait(b.fd, writing, ms.to_i32()) { fail .Lost }
 }
 
 priv fn flush(mut b: Bus, cancelled: () -> bool) needs { Socket, std.sys.Clock } fails { Error } {
@@ -58,7 +60,7 @@ priv fn flush(mut b: Bus, cancelled: () -> bool) needs { Socket, std.sys.Clock }
         let offset = 0u64
         while offset < chunk.bytes.len() {
             check(b.end, cancelled)?
-            let sent = Socket.write(b.fd, chunk.bytes.view_of()[offset..chunk.bytes.len()])
+            let sent = Linux.write(b.fd, chunk.bytes.view_of()[offset..chunk.bytes.len()])
             if sent < 0 { fail .Lost }
             if sent == 0 { wait(b, true)? }
             offset += sent.to_u64()
@@ -80,7 +82,7 @@ priv fn next(mut b: Bus, cancelled: () -> bool) -> dbus.Event needs { Socket, st
             }
         }
         flush(mut b, cancelled)?
-        let n = Socket.read(b.fd, mut b.input)
+        let n = Linux.read(b.fd, mut b.input)
         if n < 0 { fail .Lost }
         if n == 0 { wait(b, false)?; continue }
         b.received += n.to_u64()
@@ -135,9 +137,9 @@ pub fn Bus.open(options: Options, service: str, cancelled: () -> bool) -> Bus
     let end = now.saturating_add(options.timeout_ms.to_u64() * 1000000)
     check(end, cancelled)?
     for place in dbus.socket_names(options.address) {
-        let fd = Socket.open(place.name, place.abstract)
+        let fd = Linux.open(place.name, place.abstract)
         if fd < 0 { continue }
-        let b = Bus { fd, end, link: dbus.Connection.new(Socket.uid(), now), service: service.clone(),
+        let b = Bus { fd, end, link: dbus.Connection.new(Linux.uid(), now), service: service.clone(),
             input: Vec.zeroed_u8(16384) }
         errdefer b.close()
         if !(next(mut b, cancelled)? is .Ready) { fail .Invalid }
@@ -180,6 +182,6 @@ pub fn Bus.dismiss(mut b: Bus, path: str, interface: str, method: str) needs { S
     m.flags = dbus.NO_REPLY_EXPECTED
     let _ = b.link.send(move m) ?? return
     for chunk in b.link.take_output() {
-        if Socket.write(b.fd, chunk.bytes) != chunk.bytes.len().to_i32() { return }
+        if Linux.write(b.fd, chunk.bytes) != chunk.bytes.len().to_i32() { return }
     }
 }
