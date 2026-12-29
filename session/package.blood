@@ -1,5 +1,5 @@
 Package {
-    name: "desktop.session"
+    name: "freedesktop.session"
     version: "0.1.0"
     ffi: Ffi { symbols: ["bds_*"], linux: Link { libs: ["blood_session"] } }
     caps: [.Clock, .Env]

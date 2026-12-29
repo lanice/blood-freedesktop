@@ -22,7 +22,7 @@ Package {
     caps: [.Clock, .Env]
 }
 BLOOD
-blood pkg add "file://$work/lib.git" --rev "$revision" --name desktop.session --path session --caps Clock,Env --allow-ffi
+blood pkg add "file://$work/lib.git" --rev "$revision" --name freedesktop.session --path session --caps Clock,Env --allow-ffi
 blood pkg lock
 grep -Fq "$revision" package.lock
 grep -Fq '3cdae9c1bce764a030183026bdbfbc0dddd2ff38' package.lock

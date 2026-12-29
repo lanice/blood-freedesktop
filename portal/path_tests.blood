@@ -1,4 +1,4 @@
-namespace desktop.portal
+namespace freedesktop.portal
 
 test "file URIs decode once and preserve the selected path" {
     assert local_path("file:///a%20b/%23%3f%25+%2520") == .Some("/a b/#?%+%20")

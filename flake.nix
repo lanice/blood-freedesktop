@@ -35,7 +35,7 @@
         (pkgs.python3.withPackages (p: [ p.dbus-fast ]))
       ];
       deps = pkgs.stdenvNoCC.mkDerivation {
-        name = "blood-dbus-deps-${builtins.substring 0 12 (builtins.hashFile "sha256" ./package.lock)}";
+        name = "blood-freedesktop-deps-${builtins.substring 0 12 (builtins.hashFile "sha256" ./package.lock)}";
         src = self;
         nativeBuildInputs = [
           blood
@@ -63,7 +63,7 @@
       packages.x86_64-linux.blood = blood;
       packages.x86_64-linux.default = session;
       checks.x86_64-linux.private =
-        pkgs.runCommand "blood-dbus-check"
+        pkgs.runCommand "blood-freedesktop-check"
           (
             env
             // {

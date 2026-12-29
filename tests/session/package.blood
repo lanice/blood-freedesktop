@@ -1,5 +1,5 @@
 Package {
     name: "transport"
     caps: [.Clock, .Env]
-    deps: [ Dep { name: "desktop.session", caps: [.Clock, .Env], allow_ffi: true } ]
+    deps: [ Dep { name: "freedesktop.session", caps: [.Clock, .Env], allow_ffi: true } ]
 }

@@ -1,16 +1,16 @@
 namespace transport
 
-priv fn exercise(options: desktop.session.Options, mode: str, stop: u64)
-    needs { desktop.session.Socket, std.sys.Clock } fails { desktop.session.Error } {
+priv fn exercise(options: freedesktop.session.Options, mode: str, stop: u64)
+    needs { freedesktop.session.Socket, std.sys.Clock } fails { freedesktop.session.Error } {
     let name = "org.example.BloodTest"
-    let bus = desktop.session.Bus.open(options, name, { => std.sys.Clock.now() >= stop })?
+    let bus = freedesktop.session.Bus.open(options, name, { => std.sys.Clock.now() >= stop })?
     defer bus.close()
     let _ = bus.call("/test", name, mode, [], { => std.sys.Clock.now() >= stop })?
 }
 
 pub fn main() -> u8 {
-    provide { std.sys.Host, desktop.session.Socket } {
-        let options = desktop.session.Options.current()
+    provide { std.sys.Host, freedesktop.session.Socket } {
+        let options = freedesktop.session.Options.current()
         let home = std.sys.Env.var("HOME") ?? ""
         if !home.starts_with("/tmp/blood-bus.") || !options.address.starts_with("unix:path=$home/") { return 2 }
         let mode = std.sys.Env.var("MODE") ?? ""
@@ -21,10 +21,10 @@ pub fn main() -> u8 {
             exercise(options, mode, stop)?
             mode == "Echo"
         } catch {
-            desktop.session.Error.Cancelled => mode == "Cancel",
-            desktop.session.Error.Timeout => mode == "Timeout",
-            desktop.session.Error.Lost => mode == "Release",
-            desktop.session.Error.Invalid | desktop.session.Error.Unavailable | desktop.session.Error.Refused(_) => false
+            freedesktop.session.Error.Cancelled => mode == "Cancel",
+            freedesktop.session.Error.Timeout => mode == "Timeout",
+            freedesktop.session.Error.Lost => mode == "Release",
+            freedesktop.session.Error.Invalid | freedesktop.session.Error.Unavailable | freedesktop.session.Error.Refused(_) => false
         }
         if ok && std.sys.Clock.now() < now + 900000000 { return 0 }
         1

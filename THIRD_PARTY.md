@@ -5,4 +5,4 @@
 - [D-Bus specification](https://dbus.freedesktop.org/doc/dbus-specification.html) for name ownership, activation, match rules and message ordering. [FileChooser](https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.FileChooser.html) and [Request](https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.Request.html) for subscription before OpenFile and handle lifetime. [Secret Service](https://specifications.freedesktop.org/secret-service/latest/) for attributes, default alias, encrypted session and prompt semantics.
 - Tests use dbus-daemon and Python dbus-fast as independent implementations.
 
-The dependency license only covers the upstream material. The owner has yet to select terms for blood-dbus.
+The dependency license only covers the upstream material. The owner has yet to select terms for blood-freedesktop.

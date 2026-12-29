@@ -1,4 +1,4 @@
-namespace desktop.session
+namespace freedesktop.session
 
 test "pre-cancellation and zero budgets never open a socket" {
     provide { Socket, std.sys.Clock.Fixed } {

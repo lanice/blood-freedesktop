@@ -1,4 +1,4 @@
-namespace desktop.session
+namespace freedesktop.session
 
 pub shareable extern service Socket {
     fn uid() -> u32 = "bds_uid"

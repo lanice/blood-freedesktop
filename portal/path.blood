@@ -1,4 +1,4 @@
-namespace desktop.portal
+namespace freedesktop.portal
 
 priv fn nibble(c: u8) -> Option<u8> {
     if std.text.is_ascii_digit(c) { return .Some(c - '0') }
