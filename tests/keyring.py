@@ -58,10 +58,16 @@ async def main(binary):
             )
         if m.member == "SearchItems":
             assert m.body == [{"fixture": "local", "purpose": "check"}]
+            if mode == "collection":
+                return Message.new_method_return(
+                    m, "aoao", [[ROOT + "/collection/test"], []]
+                )
             return Message.new_method_return(m, "aoao", [list(unlocked), list(locked)])
         if m.member == "Unlock":
             assert m.body == [[LOCKED]]
             path = "/no" if mode == "path" else PROMPT
+            if mode == "nested":
+                path += "/other"
             return Message.new_method_return(m, "aoo", [[], path])
         if m.member == "Delete":
             assert m.path in unlocked
@@ -115,6 +121,8 @@ async def main(binary):
         "locked",
         "denied",
         "path",
+        "nested",
+        "collection",
         "malformed",
         "dismiss",
         "cancel",
@@ -149,6 +157,8 @@ async def main(binary):
             assert calls.count("Delete") == 1 and calls.count("SearchItems") == 2
         else:
             assert "Delete" not in calls
+        if mode in ("nested", "path", "collection"):
+            assert "Prompt" not in calls and "Dismiss" not in calls
         if mode == "locked":
             assert "Unlock" not in calls
         assert not errors

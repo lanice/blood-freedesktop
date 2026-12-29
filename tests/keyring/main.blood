@@ -62,7 +62,7 @@ pub fn main() -> u8 {
             freedesktop.secrets.Error.Cancelled => mode == "cancel" || mode == "dismiss"
             freedesktop.secrets.Error.Timeout => mode == "timeout"
             freedesktop.secrets.Error.Lost => mode == "lost"
-            freedesktop.secrets.Error.Invalid => mode == "malformed" || mode == "path"
+            freedesktop.secrets.Error.Invalid => mode == "malformed" || mode == "path" || mode == "nested" || mode == "collection"
             freedesktop.secrets.Error.Failed => mode == "remaining" || mode == "vanished"
             freedesktop.secrets.Error.TooLarge => false
             freedesktop.secrets.Error.Encryption => mode == "plain" || mode == "reject" || mode == "create"
