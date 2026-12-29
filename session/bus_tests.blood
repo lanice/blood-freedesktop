@@ -1,0 +1,19 @@
+namespace desktop.session
+
+test "pre-cancellation and zero budgets never open a socket" {
+    provide { Socket, std.sys.Clock.Fixed } {
+        let options = Options { address: "", timeout_ms: 0 }
+        let expired = try {
+            let bus = Bus.open(options, "org.example.Empty", { => false })?
+            bus.close()
+            false
+        } catch { Error.Timeout => true, _ => ? }
+        assert expired
+        let cancelled = try {
+            let bus = Bus.open(options, "org.example.Empty", { => true })?
+            bus.close()
+            false
+        } catch { Error.Cancelled => true, _ => ? }
+        assert cancelled
+    }
+}

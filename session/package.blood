@@ -1,0 +1,9 @@
+Package {
+    name: "desktop.session"
+    version: "0.1.0"
+    ffi: Ffi { symbols: ["bds_*"], linux: Link { c_sources: ["socket.c"] } }
+    caps: [.Clock, .Env]
+    deps: [
+        Dep { name: "dbus", source: .Git { url: "https://github.com/rvben/dbus.blood.git", rev: "3cdae9c1bce764a030183026bdbfbc0dddd2ff38", path: "dbus" }, caps: [] }
+    ]
+}

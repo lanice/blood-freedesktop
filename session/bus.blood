@@ -1,0 +1,185 @@
+namespace desktop.session
+
+pub shareable extern service Socket {
+    fn uid() -> u32 = "bds_uid"
+    fn open(name: [u8], abstract: bool) -> i32 = "bds_open"
+    fn close(fd: i32) = "bds_close"
+    fn write(fd: i32, data: [u8]) -> i32 = "bds_write"
+    fn read(fd: i32, mut data: [u8]) -> i32 = "bds_read"
+    fn wait(fd: i32, writing: bool, ms: i32) -> bool = "bds_wait"
+}
+
+pub struct Options {
+    pub address: str
+    pub timeout_ms: u32 = 120000
+}
+
+/// Capture before forking a worker. Never select the system bus or autolaunch.
+pub fn Options.current() -> Options needs { std.sys.Env } {
+    if std.sys.Env.var("DBUS_SESSION_BUS_ADDRESS") is .Some(address) { return Options { address: address.clone() } }
+    let dir = std.sys.Env.var("XDG_RUNTIME_DIR") ?? ""
+    if dir.starts_with("/") && !dir.contains(";") && !dir.contains(",") && !dir.contains("%") {
+        return Options { address: "unix:path=$dir/bus" }
+    }
+    Options { address: "" }
+}
+
+pub enum Error { Unavailable, Lost, Cancelled, Timeout, Invalid, Refused(str) }
+
+/// Exactly one service owner and one operation per connection.
+pub linear struct Bus {
+    priv fd: i32
+    priv end: u64
+    priv link: dbus.Connection
+    priv service: str
+    priv owner: str = ""
+    priv signals: Vec<dbus.Message> = []
+    priv cursor: u64 = 0
+    priv input: Vec<u8>
+    priv received: u64 = 0
+}
+
+pub fn Bus.close(move b: Bus) needs { Socket } { let Bus { fd, .. } = b; Socket.close(fd) }
+pub fn Bus.unique(b: Bus) -> str { b.link.unique.clone() }
+
+priv fn check(end: u64, cancelled: () -> bool) needs { std.sys.Clock } fails { Error } {
+    if cancelled() { fail .Cancelled }
+    if std.sys.Clock.now() >= end { fail .Timeout }
+}
+
+priv fn wait(b: Bus, writing: bool) needs { Socket, std.sys.Clock } fails { Error } {
+    let left = b.end.saturating_sub(std.sys.Clock.now())
+    let ms = std.num.min(20u64, left / 1000000 + 1)
+    if !Socket.wait(b.fd, writing, ms.to_i32()) { fail .Lost }
+}
+
+priv fn flush(mut b: Bus, cancelled: () -> bool) needs { Socket, std.sys.Clock } fails { Error } {
+    for chunk in b.link.take_output() {
+        let offset = 0u64
+        while offset < chunk.bytes.len() {
+            check(b.end, cancelled)?
+            let sent = Socket.write(b.fd, chunk.bytes.view_of()[offset..chunk.bytes.len()])
+            if sent < 0 { fail .Lost }
+            if sent == 0 { wait(b, true)? }
+            offset += sent.to_u64()
+        }
+    }
+}
+
+priv fn next(mut b: Bus, cancelled: () -> bool) -> dbus.Event needs { Socket, std.sys.Clock } fails { Error } {
+    loop {
+        check(b.end, cancelled)?
+        if b.link.next_event() is .Some(event) {
+            match event {
+                .Closed { .. } | .Overflow | .Unmatched { .. } => fail .Lost,
+                .Signal { message, .. } if message.sender == dbus.BUS_NAME => {
+                    if !b.owner.is_empty() { fail .Lost }
+                    continue
+                }
+                _ => return event.clone()
+            }
+        }
+        flush(mut b, cancelled)?
+        let n = Socket.read(b.fd, mut b.input)
+        if n < 0 { fail .Lost }
+        if n == 0 { wait(b, false)?; continue }
+        b.received += n.to_u64()
+        if b.received > 1048576 { fail .Invalid }
+        b.link.receive(b.input.view_of()[0..n.to_u64()], [], std.sys.Clock.now())
+    }
+}
+
+priv fn invoke(mut b: Bus, move m: dbus.Message, cancelled: () -> bool) -> dbus.Message
+    needs { Socket, std.sys.Clock } fails { Error } {
+    check(b.end, cancelled)?
+    let id = b.link.call(move m, std.sys.Clock.now(), dbus.CALL_TIMEOUT) ?? fail .Invalid
+    loop {
+        match next(mut b, cancelled)? {
+            .Reply { serial, message } if serial == id => return message.clone(),
+            .Failed { serial, name, .. } if serial == id => fail .Refused(name.clone()),
+            .Signal { message, .. } => {
+                if b.signals.len() >= 16 { fail .Invalid }
+                b.signals.push(message.clone())
+            }
+            _ => fail .Invalid
+        }
+    }
+}
+
+priv fn owner(mut b: Bus, cancelled: () -> bool) -> str needs { Socket, std.sys.Clock } fails { Error } {
+    let m = dbus.method_call(dbus.BUS_NAME, dbus.BUS_PATH, dbus.BUS_NAME, "GetNameOwner", [.Str(b.service.clone())])
+    let reply = invoke(mut b, move m, cancelled)?
+    let .Some(.Str(name)) = reply.arg(0) else { fail .Invalid }
+    if !name.starts_with(":") || !dbus.valid_bus_name(name) { fail .Invalid }
+    name.clone()
+}
+
+priv fn follow(mut b: Bus, cancelled: () -> bool) -> str needs { Socket, std.sys.Clock } fails { Error } {
+    let rule = dbus.Match { sender: dbus.BUS_NAME, path: dbus.BUS_PATH, interface: dbus.BUS_NAME,
+        member: "NameOwnerChanged", arg0: b.service.clone() }
+    let _ = b.link.add_match(move rule, std.sys.Clock.now()) ?? fail .Invalid
+    try { owner(mut b, cancelled)? } catch {
+        Error.Refused("org.freedesktop.DBus.Error.NameHasNoOwner") => {
+            let m = dbus.method_call(dbus.BUS_NAME, dbus.BUS_PATH, dbus.BUS_NAME, "StartServiceByName",
+                [.Str(b.service.clone()), .Uint32(0)])
+            let _ = invoke(mut b, move m, cancelled) catch { Error.Refused(_) => fail .Unavailable, _ => ? }
+            owner(mut b, cancelled)?
+        }
+        _ => ?
+    }
+}
+
+pub fn Bus.open(options: Options, service: str, cancelled: () -> bool) -> Bus
+    needs { Socket, std.sys.Clock } fails { Error } {
+    let now = std.sys.Clock.now()
+    let end = now.saturating_add(options.timeout_ms.to_u64() * 1000000)
+    check(end, cancelled)?
+    for place in dbus.socket_names(options.address) {
+        let fd = Socket.open(place.name, place.abstract)
+        if fd < 0 { continue }
+        let b = Bus { fd, end, link: dbus.Connection.new(Socket.uid(), now), service: service.clone(),
+            input: Vec.zeroed_u8(16384) }
+        errdefer b.close()
+        if !(next(mut b, cancelled)? is .Ready) { fail .Invalid }
+        b.owner = follow(mut b, cancelled)?
+        return b
+    }
+    fail .Unavailable
+}
+
+pub fn Bus.call(mut b: Bus, path: str, interface: str, method: str, move args: Vec<dbus.Value>, cancelled: () -> bool)
+    -> dbus.Message needs { Socket, std.sys.Clock } fails { Error } {
+    let m = dbus.method_call(b.owner, path, interface, method, move args)
+    invoke(mut b, move m, cancelled)?
+}
+
+/// Order AddMatch before the triggering call and observe any rejection first.
+pub fn Bus.subscribe(mut b: Bus, interface: str, member: str, path: str, cancelled: () -> bool)
+    needs { Socket, std.sys.Clock } fails { Error } {
+    let rule = dbus.Match { sender: b.owner.clone(), interface: interface.clone(), member: member.clone(), path: path.clone() }
+    let _ = b.link.add_match(move rule, std.sys.Clock.now()) ?? fail .Invalid
+    if owner(mut b, cancelled)? != b.owner { fail .Lost }
+}
+
+pub fn Bus.signal(mut b: Bus, path: str, interface: str, member: str, cancelled: () -> bool)
+    -> dbus.Message needs { Socket, std.sys.Clock } fails { Error } {
+    loop {
+        check(b.end, cancelled)?
+        let m = if b.cursor >= b.signals.len() {
+            let .Signal { message, .. } = next(mut b, cancelled)? else { fail .Invalid }
+            message.clone()
+        } else { b.cursor += 1; b.signals[b.cursor - 1].clone() }
+        if m.sender == b.owner && m.path == path && m.interface == interface && m.member == member { return m }
+    }
+}
+
+/// Best effort, including on timeout. Never wait for the response.
+pub fn Bus.dismiss(mut b: Bus, path: str, interface: str, method: str) needs { Socket } {
+    let _ = b.link.take_output()
+    let m = dbus.method_call(b.owner, path, interface, method, [])
+    m.flags = dbus.NO_REPLY_EXPECTED
+    let _ = b.link.send(move m) ?? return
+    for chunk in b.link.take_output() {
+        if Socket.write(b.fd, chunk.bytes) != chunk.bytes.len().to_i32() { return }
+    }
+}

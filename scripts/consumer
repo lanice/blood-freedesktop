@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+# Run in nix develop. Each client starts outside the checkout and all caches.
+set -euo pipefail
+revision=$(git rev-parse --verify HEAD)
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+git init -q --bare "$work/lib.git"
+git -C "$work/lib.git" fetch -q --no-tags "$PWD" "$revision"
+git -C "$work/lib.git" update-ref refs/heads/candidate "$revision"
+git -C "$work/lib.git" symbolic-ref HEAD refs/heads/candidate
+git archive "$revision" scripts/private tests/peer.py tests/transport.py tests/session/main.blood | tar -x -C "$work"
+cd "$work"
+export HOME=$work/home XDG_CACHE_HOME=$work/cache GIT_TERMINAL_PROMPT=0 BLOOD_PKG_ALLOW_LOCAL=1
+mkdir "$HOME" client
+cd client
+cp ../tests/session/main.blood .
+export BLOOD_PKG_CACHE=$work/fresh
+cat >package.blood <<'BLOOD'
+Package {
+    name: "transport"
+    toolchain: "0.0.26"
+    caps: [.Clock, .Env]
+}
+BLOOD
+blood pkg add "file://$work/lib.git" --rev "$revision" --name desktop.session --path session --caps Clock,Env --allow-ffi
+blood pkg lock
+grep -Fq "$revision" package.lock
+grep -Fq '3cdae9c1bce764a030183026bdbfbc0dddd2ff38' package.lock
+cp package.lock pinned
+export BLOOD_PKG_CACHE=$work/second
+blood pkg fetch
+mv "$work/lib.git" "$work/removed"
+export BLOOD_OFFLINE=1
+blood pkg fetch --offline
+blood check
+blood lint
+blood build transport.main --release -o transport
+env -u LD_LIBRARY_PATH ../scripts/private python3 ../tests/transport.py "$PWD/transport"
+cmp pinned package.lock
+cp package.blood granted
+sed 's/allow_ffi: true/allow_ffi: false/' granted >package.blood
+if blood check >diag 2>&1; then exit 1; fi
+grep -qi allow_ffi diag
+echo "Git consumer passed at $revision"

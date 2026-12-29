@@ -4,5 +4,8 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 blood check
 blood lint
+blood test
 blood build stack.main --release -o "$work/stack"
 scripts/private python3 tests/peer.py "$work/stack"
+blood build transport.main --release -o "$work/transport"
+scripts/private python3 tests/transport.py "$work/transport"
