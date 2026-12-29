@@ -9,5 +9,16 @@ printf disposable | gnome-keyring-daemon --unlock --components=secrets \
 daemon=$!
 trap 'kill "$daemon" 2>/dev/null || true; wait "$daemon" || true' EXIT
 gdbus wait --session --timeout 8 org.freedesktop.secrets
-timeout 10 "$1"
-echo 'Encrypted GNOME Keyring binary round trip passed'
+if ! timeout 10 "$1" >example.log 2>&1; then
+  echo "Binary round trip failed" >&2
+  exit 1
+fi
+if ! MODE=real timeout 12 "$2" >repeat.log 2>&1; then
+  echo "Replacement or lookup failed" >&2
+  exit 1
+fi
+if grep -qaF 'synthetic-keyring-' ./*.log; then
+  echo "Credential reached output" >&2
+  exit 1
+fi
+echo 'Encrypted GNOME Keyring binary round trip and eight replacements passed'

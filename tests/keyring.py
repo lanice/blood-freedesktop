@@ -35,6 +35,27 @@ async def main(binary):
             return False
         assert m.destination == bus.unique_name
         calls.append(m.member)
+        if m.member == "ReadAlias":
+            assert m.body == ["default"]
+            return Message.new_method_return(
+                m, "o", ["/" if mode == "create" else ROOT + "/collection/test"]
+            )
+        if m.member == "CreateCollection":
+            assert m.body[1] == "default"
+            return Message.new_method_return(m, "oo", ["/", PROMPT])
+        if m.member == "Get":
+            assert m.body == ["org.freedesktop.Secret.Collection", "Locked"]
+            return Message.new_method_return(m, "v", [Variant("b", False)])
+        if m.member == "OpenSession":
+            assert m.body[0] == "dh-ietf1024-sha256-aes128-cbc-pkcs7"
+            assert m.body[1].signature == "ay" and len(m.body[1].value) == 128
+            if mode == "reject":
+                return Message.new_error(
+                    m, "org.freedesktop.DBus.Error.NotSupported", "fixture"
+                )
+            return Message.new_method_return(
+                m, "vo", [Variant("s", ""), ROOT + "/session/1"]
+            )
         if m.member == "SearchItems":
             assert m.body == [{"fixture": "local", "purpose": "check"}]
             return Message.new_method_return(m, "aoao", [list(unlocked), list(locked)])
@@ -62,6 +83,8 @@ async def main(binary):
                 asyncio.create_task(bus.release_name(NAME))
             elif mode not in ("cancel", "timeout"):
                 result = Variant("ao", [] if mode == "denied" else [LOCKED])
+                if mode == "create":
+                    result = Variant("o", ROOT + "/collection/test")
                 if mode == "malformed":
                     result = Variant("s", "invalid")
                 if mode == "unlock":
@@ -80,6 +103,9 @@ async def main(binary):
 
     bus.add_message_handler(observe)
     for mode in [
+        "plain",
+        "reject",
+        "create",
         "search",
         "absent",
         "locked",
@@ -100,6 +126,8 @@ async def main(binary):
         unlocked = [ITEM] if mode in ("search", "locked", "delete", "remaining") else []
         locked = [] if mode in ("absent", "delete", "remaining") else [LOCKED]
         await run(binary)
+        if mode in ("plain", "reject", "create"):
+            assert calls.count("OpenSession") == 1 and "CreateItem" not in calls
         if mode in ("cancel", "timeout"):
             await asyncio.wait_for(dismissed.wait(), 1)
         if mode == "lost":

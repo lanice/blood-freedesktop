@@ -2,9 +2,10 @@ import asyncio
 import os
 import sys
 from pathlib import Path
+
 from dbus_fast import Message, MessageType
 from dbus_fast.aio import MessageBus
-from peer import run, isolated
+from peer import isolated, run
 
 
 async def main(binary):

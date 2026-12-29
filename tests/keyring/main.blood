@@ -1,11 +1,39 @@
 namespace keytest
 
 priv fn exercise(session: freedesktop.session.Options, mode: str, stop: u64)
-    needs { freedesktop.session.Socket, std.sys.Clock } fails { freedesktop.secrets.Error } {
+    needs { freedesktop.session.Socket, freedesktop.secrets.Crypto, std.sys.Clock } fails { freedesktop.secrets.Error } {
     let q = freedesktop.secrets.Query {
         attributes: [.{ name: "fixture", value: "local" }, .{ name: "purpose", value: "check" }]
         unlock: mode != "locked"
         parent: "123"
+    }
+    if mode == "plain" || mode == "reject" || mode == "create" {
+        freedesktop.secrets.store(session, q, .{ label: "Fixture only" }, [13, 37], { => false })?
+        return
+    }
+    if mode == "real" {
+        let item = freedesktop.secrets.Item { label: "Fixture only" }
+        for i in 0..8 {
+            let value: Vec<u8> = []
+            value.push_str("synthetic-")
+            value.push_str("keyring-$i")
+            defer value.truncate_zeroize(0)
+            freedesktop.secrets.store(session, q, item, value, { => false })?
+            let found = freedesktop.secrets.search(session, q, { => false })?
+            if found.unlocked != 1 || found.locked != 0 { fail .Failed }
+            let read = freedesktop.secrets.lookup(session, q, { => false })?
+            let same = read == value
+            read.truncate_zeroize(0)
+            if !same { fail .Failed }
+        }
+        freedesktop.secrets.remove(session, q, { => false })?
+        let absent = try {
+            let unexpected = freedesktop.secrets.lookup(session, q, { => false })?
+            unexpected.truncate_zeroize(0)
+            false
+        } catch { freedesktop.secrets.Error.Absent => true, _ => ? }
+        if !absent { fail .Failed }
+        return
     }
     if mode == "search" {
         let counts = freedesktop.secrets.search(session, q, { => false })?
@@ -16,7 +44,7 @@ priv fn exercise(session: freedesktop.session.Options, mode: str, stop: u64)
 }
 
 pub fn main() -> u8 {
-    provide { std.sys.Host, freedesktop.session.Socket } {
+    provide { std.sys.Host, freedesktop.session.Socket, freedesktop.secrets.Crypto } {
         let session = freedesktop.session.Options.current()
         let home = std.sys.Env.var("HOME") ?? ""
         if !home.starts_with("/tmp/blood-bus.") || !session.address.starts_with("unix:path=$home/bus,")
@@ -26,7 +54,7 @@ pub fn main() -> u8 {
         let stop = std.sys.Clock.now() + 200000000
         let ok = try {
             exercise(session, mode, stop)?
-            mode == "search" || mode == "unlock" || mode == "delete"
+            mode == "real" || mode == "search" || mode == "unlock" || mode == "delete"
         } catch {
             freedesktop.secrets.Error.Unavailable => mode == "unavailable"
             freedesktop.secrets.Error.Absent => mode == "absent"
@@ -36,7 +64,8 @@ pub fn main() -> u8 {
             freedesktop.secrets.Error.Lost => mode == "lost"
             freedesktop.secrets.Error.Invalid => mode == "malformed" || mode == "path"
             freedesktop.secrets.Error.Failed => mode == "remaining"
-            freedesktop.secrets.Error.TooLarge | freedesktop.secrets.Error.Encryption => false
+            freedesktop.secrets.Error.TooLarge => false
+            freedesktop.secrets.Error.Encryption => mode == "plain" || mode == "reject" || mode == "create"
         }
         if ok { 0 } else { 1 }
     }
