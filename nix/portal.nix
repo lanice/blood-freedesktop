@@ -25,7 +25,7 @@ in
 writeShellScriptBin "real-portal" ''
   set -euo pipefail
   [[ $HOME == /tmp/blood-bus.* && $DBUS_SESSION_BUS_ADDRESS == "unix:path=$HOME/bus,guid="* ]]
-  [[ $XDG_RUNTIME_DIR == "$HOME" && -S $HOME/bus && -z ''${DISPLAY-} ]]
+  [[ $DBUS_SESSION_BUS_ADDRESS != *";"* && $XDG_RUNTIME_DIR == "$HOME" && -S $HOME/bus && -z ''${DISPLAY-} ]]
   export XDG_DATA_DIRS="${schemas}:${adwaita-icon-theme}/share:${shared-mime-info}/share:${xdg-desktop-portal-gtk}/share"
   export XDG_CURRENT_DESKTOP=BloodTest FONTCONFIG_FILE=${fonts}
   export GSETTINGS_BACKEND=memory GTK_A11Y=none NO_AT_BRIDGE=1 GDK_BACKEND=x11

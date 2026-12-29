@@ -39,6 +39,7 @@ pub linear struct Bus {
     priv cursor: u64 = 0
     priv input: Vec<u8>
     priv received: u64 = 0
+    priv partial: bool = false
 }
 
 pub fn Bus.close(move b: Bus) needs { Socket } { let Bus { fd, .. } = b; Linux.close(fd) }
@@ -64,13 +65,16 @@ priv fn flush(mut b: Bus, cancelled: () -> bool) needs { Socket, std.sys.Clock }
             if sent < 0 { fail .Lost }
             if sent == 0 { wait(b, true)? }
             offset += sent.to_u64()
+            b.partial = offset != 0 && offset < chunk.bytes.len()
         }
     }
 }
 
 priv fn next(mut b: Bus, cancelled: () -> bool) -> dbus.Event needs { Socket, std.sys.Clock } fails { Error } {
     loop {
-        check(b.end, cancelled)?
+        // A timed-out Hello or AddMatch invalidates the whole operation.
+        // Close this connection instead of continuing with pending calls.
+        check(std.num.min(b.end, b.link.deadline() ?? b.end), cancelled)?
         if b.link.next_event() is .Some(event) {
             match event {
                 .Closed { .. } | .Overflow | .Unmatched { .. } => fail .Lost,
@@ -94,7 +98,8 @@ priv fn next(mut b: Bus, cancelled: () -> bool) -> dbus.Event needs { Socket, st
 priv fn invoke(mut b: Bus, move m: dbus.Message, cancelled: () -> bool) -> dbus.Message
     needs { Socket, std.sys.Clock } fails { Error } {
     check(b.end, cancelled)?
-    let id = b.link.call(move m, std.sys.Clock.now(), dbus.CALL_TIMEOUT) ?? fail .Invalid
+    let now = std.sys.Clock.now()
+    let id = b.link.call(move m, now, b.end.saturating_sub(now)) ?? fail .Invalid
     loop {
         match next(mut b, cancelled)? {
             .Reply { serial, message } if serial == id => return message.clone(),
@@ -137,6 +142,7 @@ pub fn Bus.open(options: Options, service: str, cancelled: () -> bool) -> Bus
     let end = now.saturating_add(options.timeout_ms.to_u64() * 1000000)
     check(end, cancelled)?
     for place in dbus.socket_names(options.address) {
+        check(end, cancelled)?
         let fd = Linux.open(place.name, place.abstract)
         if fd < 0 { continue }
         let b = Bus { fd, end, link: dbus.Connection.new(Linux.uid(), now), service: service.clone(),
@@ -177,6 +183,9 @@ pub fn Bus.signal(mut b: Bus, path: str, interface: str, member: str, cancelled:
 
 /// Best effort, including on timeout. Never wait for the response.
 pub fn Bus.dismiss(mut b: Bus, path: str, interface: str, method: str) needs { Socket } {
+    // A cancelled write may have left a prefix on the stream. Never append
+    // another frame to it. Closing the connection discards the prefix.
+    if b.partial { return }
     let _ = b.link.take_output()
     let m = dbus.method_call(b.owner, path, interface, method, [])
     m.flags = dbus.NO_REPLY_EXPECTED

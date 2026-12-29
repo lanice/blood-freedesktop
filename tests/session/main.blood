@@ -5,23 +5,36 @@ priv fn exercise(options: freedesktop.session.Options, mode: str, stop: u64)
     let name = "org.example.BloodTest"
     let bus = freedesktop.session.Bus.open(options, name, { => std.sys.Clock.now() >= stop })?
     defer bus.close()
-    let _ = bus.call("/test", name, mode, [], { => std.sys.Clock.now() >= stop })?
+    if mode == "Blocked" {
+        let _ = bus.call("/test", name, mode, [.Bytes(Vec.zeroed_u8(4194304))], { => std.sys.Clock.now() >= stop }) catch {
+            e => { bus.dismiss("/test", name, "Dismiss"); fail e }
+        }
+    } else {
+        let _ = bus.call("/test", name, mode, [], { => std.sys.Clock.now() >= stop })?
+    }
 }
 
 pub fn main() -> u8 {
     provide { std.sys.Host, freedesktop.session.Socket } {
         let options = freedesktop.session.Options.current()
         let home = std.sys.Env.var("HOME") ?? ""
-        if !home.starts_with("/tmp/blood-bus.") || !options.address.starts_with("unix:path=$home/") { return 2 }
+        let local = options.address.starts_with("unix:path=$home/bus,guid=") ||
+            options.address == "unix:path=$home/silent" || options.address == "unix:path=$home/blocked"
+        if !home.starts_with("/tmp/blood-bus.") || !local || options.address.contains(";")
+            || std.sys.Env.var("XDG_RUNTIME_DIR") != .Some(home.clone()) { return 2 }
         let mode = std.sys.Env.var("MODE") ?? ""
         options.timeout_ms = 500
         let now = std.sys.Clock.now()
         let stop = now + if mode == "Timeout" { 1000000000u64 } else { 150000000u64 }
         let ok = try {
+            if mode == "Repeat" {
+                for _ in 0..96 { exercise(options, "Echo", now + 5000000000)? }
+                return 0
+            }
             exercise(options, mode, stop)?
             mode == "Echo"
         } catch {
-            freedesktop.session.Error.Cancelled => mode == "Cancel",
+            freedesktop.session.Error.Cancelled => mode == "Cancel" || mode == "Blocked",
             freedesktop.session.Error.Timeout => mode == "Timeout",
             freedesktop.session.Error.Lost => mode == "Release",
             freedesktop.session.Error.Invalid | freedesktop.session.Error.Unavailable | freedesktop.session.Error.Refused(_) => false

@@ -4,7 +4,8 @@ pub fn main() -> u8 {
     provide { std.sys.Host, freedesktop.session.Socket } {
         let session = freedesktop.session.Options.current()
         let home = std.sys.Env.var("HOME") ?? ""
-        if !home.starts_with("/tmp/blood-bus.") || !session.address.starts_with("unix:path=$home/bus,") { return 2 }
+        if !home.starts_with("/tmp/blood-bus.") || !session.address.starts_with("unix:path=$home/bus,guid=")
+            || session.address.contains(";") || std.sys.Env.var("XDG_RUNTIME_DIR") != .Some(home.clone()) { return 2 }
         let mode = std.sys.Env.var("MODE") ?? ""
         let options = freedesktop.portal.Options {
             title: "Select ☃"

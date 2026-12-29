@@ -9,7 +9,8 @@ priv fn call(member: str) -> dbus.Message {
 pub fn main() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Net, std.sys.Poll, std.sys.Unix } {
     let home = std.sys.Env.var("HOME") ?? ""
     let address = std.sys.Env.var("DBUS_SESSION_BUS_ADDRESS") ?? ""
-    if !home.starts_with("/tmp/blood-bus.") || !address.starts_with("unix:path=$home/bus,") { return 2 }
+    if !home.starts_with("/tmp/blood-bus.") || !address.starts_with("unix:path=$home/bus,guid=")
+            || address.contains(";") || std.sys.Env.var("XDG_RUNTIME_DIR") != .Some(home.clone()) { return 2 }
     try {
         let bus = dbus.io.Bus.open(address)?
         defer bus.close()
