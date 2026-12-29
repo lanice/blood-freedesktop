@@ -1,0 +1,45 @@
+namespace desktop.portal
+
+priv fn nibble(c: u8) -> Option<u8> {
+    if std.text.is_ascii_digit(c) { return .Some(c - '0') }
+    let lower = std.text.ascii_lower(c)
+    if lower >= 'a' && lower <= 'f' { return .Some(lower - 'a' + 10) }
+    .None
+}
+
+/// A single absolute local UTF-8 path. Keep '+' literal, decode once and
+/// reject escaped separators instead of changing the component boundaries.
+pub fn local_path(uri: str) -> Option<str> {
+    if uri.len() < 6 || !std.text.ascii_lower_str(uri).starts_with("file:") {
+        return .None
+    }
+    let raw: [u8] = uri
+    if raw[5] != '/' { return .None }
+    let start = 5u64
+    if raw.len() >= 7 && raw[6] == '/' {
+        start = 7
+        while start < raw.len() && raw[start] != '/' { start += 1 }
+        if start == raw.len() || (start != 7 && !std.text.eq_ignore_ascii_case(uri[7..start], "localhost")) {
+            return .None
+        }
+    }
+    let out: Vec<u8> = []
+    let i = start
+    while i < raw.len() {
+        let c = raw[i]
+        if c == '%' {
+            if i + 2 >= raw.len() { return .None }
+            let hi = nibble(raw[i + 1]) ?? return .None
+            let lo = nibble(raw[i + 2]) ?? return .None
+            let byte = hi * 16 + lo
+            if byte == 0 || byte == '/' { return .None }
+            out.push(byte)
+            i += 3
+        } else {
+            if c <= 32 || c == 127 || c == '?' || c == '#' { return .None }
+            out.push(c)
+            i += 1
+        }
+    }
+    .Some(out.into_str() ?? return .None)
+}

@@ -1,0 +1,16 @@
+namespace desktop.portal
+
+test "file URIs decode once and preserve the selected path" {
+    assert local_path("file:///a%20b/%23%3f%25+%2520") == .Some("/a b/#?%+%20")
+    assert local_path("FiLe://LOCALHOST/%E2%98%83/🌊%20") == .Some("/☃/🌊 ")
+    assert local_path("file:/a//b/../c") == .Some("/a//b/../c")
+    assert local_path("file:///") == .Some("/")
+}
+
+test "unsafe or ambiguous URI forms have no local path" {
+    for uri in ["", "🌊🌊", "file:relative", "smb://host/foo", "file://host/foo", "file://localhost",
+        "file://user@localhost/a", "file:///a?b", "file:///a#b", "file:/bad%", "file:/%f", "file:/%gf",
+        "file:/%C0%AF", "file:/%FF", "file:/%00", "file:/a%2Fb", "file:/a b", "file:/a\u{0}b"] {
+        assert local_path(uri) is .None
+    }
+}
