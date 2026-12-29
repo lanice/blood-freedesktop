@@ -25,6 +25,7 @@
           runHook postInstall
         '';
       };
+      session = pkgs.callPackage ./nix/session.nix { };
       clang = pkgs.llvmPackages_21.clang;
       tools = [
         blood
@@ -60,12 +61,14 @@
     in
     {
       packages.x86_64-linux.blood = blood;
+      packages.x86_64-linux.default = session;
       checks.x86_64-linux.private =
         pkgs.runCommand "blood-dbus-check"
           (
             env
             // {
               nativeBuildInputs = tools;
+              buildInputs = [ session ];
             }
           )
           ''
@@ -81,6 +84,7 @@
       devShells.x86_64-linux.default = pkgs.mkShell (
         env
         // {
+          buildInputs = [ session ];
           packages = tools ++ [
             pkgs.nixfmt
             pkgs.ruff
