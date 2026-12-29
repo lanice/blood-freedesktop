@@ -1,0 +1,43 @@
+namespace keytest
+
+priv fn exercise(session: freedesktop.session.Options, mode: str, stop: u64)
+    needs { freedesktop.session.Socket, std.sys.Clock } fails { freedesktop.secrets.Error } {
+    let q = freedesktop.secrets.Query {
+        attributes: [.{ name: "fixture", value: "local" }, .{ name: "purpose", value: "check" }]
+        unlock: mode != "locked"
+        parent: "123"
+    }
+    if mode == "search" {
+        let counts = freedesktop.secrets.search(session, q, { => false })?
+        if counts.locked != 1 || counts.unlocked != 1 { fail .Invalid }
+        return
+    }
+    freedesktop.secrets.remove(session, q, { => mode == "cancel" && std.sys.Clock.now() >= stop })?
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, freedesktop.session.Socket } {
+        let session = freedesktop.session.Options.current()
+        let home = std.sys.Env.var("HOME") ?? ""
+        if !home.starts_with("/tmp/blood-bus.") || !session.address.starts_with("unix:path=$home/bus,")
+            || session.address.contains(";") || std.sys.Env.var("XDG_RUNTIME_DIR") != .Some(home.clone()) { return 2 }
+        let mode = std.sys.Env.var("MODE") ?? ""
+        session.timeout_ms = 700
+        let stop = std.sys.Clock.now() + 200000000
+        let ok = try {
+            exercise(session, mode, stop)?
+            mode == "search" || mode == "unlock" || mode == "delete"
+        } catch {
+            freedesktop.secrets.Error.Unavailable => mode == "unavailable"
+            freedesktop.secrets.Error.Absent => mode == "absent"
+            freedesktop.secrets.Error.Locked => mode == "locked" || mode == "denied"
+            freedesktop.secrets.Error.Cancelled => mode == "cancel" || mode == "dismiss"
+            freedesktop.secrets.Error.Timeout => mode == "timeout"
+            freedesktop.secrets.Error.Lost => mode == "lost"
+            freedesktop.secrets.Error.Invalid => mode == "malformed" || mode == "path"
+            freedesktop.secrets.Error.Failed => mode == "remaining"
+            freedesktop.secrets.Error.TooLarge | freedesktop.secrets.Error.Encryption => false
+        }
+        if ok { 0 } else { 1 }
+    }
+}
