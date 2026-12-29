@@ -6,7 +6,7 @@ pub fn main() -> u8 {
         let options = freedesktop.portal.Options { title: "Choose one folder", directory: true }
         match freedesktop.portal.open(session, options, { => false }) {
             .Ok(path) => { std.sys.Stdio.eprintln(path); 0 }
-            .Err(.Dismissed) => 2
+            .Err(.Dismissed) | .Err(.Ended) => 2
             .Err(_) => 1
         }
     }

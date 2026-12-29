@@ -28,6 +28,7 @@
       session = pkgs.callPackage ./nix/session.nix { };
       clang = pkgs.llvmPackages_21.clang;
       tools = [
+        (pkgs.callPackage ./nix/portal.nix { })
         blood
         clang
         pkgs.gitMinimal
@@ -35,7 +36,9 @@
         (pkgs.python3.withPackages (p: [ p.dbus-fast ]))
       ];
       deps = pkgs.stdenvNoCC.mkDerivation {
-        name = "blood-freedesktop-deps-${builtins.substring 0 12 (builtins.hashFile "sha256" ./package.lock)}";
+        name = "blood-freedesktop-deps-${
+          builtins.substring 0 12 (builtins.hashFile "sha256" ./package.lock)
+        }";
         src = self;
         nativeBuildInputs = [
           blood
@@ -72,14 +75,14 @@
             }
           )
           ''
-                export HOME=$TMPDIR BLOOD_PKG_CACHE=$TMPDIR/packages BLOOD_OFFLINE=1
-                cp -r --no-preserve=mode ${deps} "$BLOOD_PKG_CACHE"
-                cp -r ${self} source
-              chmod -R u+w source
-                cd source
+            export HOME=$TMPDIR BLOOD_PKG_CACHE=$TMPDIR/packages BLOOD_OFFLINE=1
+            cp -r --no-preserve=mode ${deps} "$BLOOD_PKG_CACHE"
+            cp -r ${self} source
+            chmod -R u+w source
+            cd source
             patchShebangs scripts
-                scripts/check
-                touch "$out"
+            scripts/check
+            touch "$out"
           '';
       devShells.x86_64-linux.default = pkgs.mkShell (
         env

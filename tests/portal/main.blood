@@ -22,6 +22,7 @@ pub fn main() -> u8 {
         let ok = match result {
             .Ok(path) => (mode == "folder" || mode == "file" || mode == "legacy") && path == "/a +☃%20"
             .Err(.Dismissed) => mode == "dismiss"
+            .Err(.Ended) => mode == "ended"
             .Err(.Invalid) => mode == "malformed" || mode == "many" || mode == "handle"
             .Err(.UnsupportedUri) => mode == "remote"
             .Err(.Failed) => mode == "error"

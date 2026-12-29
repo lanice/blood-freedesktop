@@ -16,7 +16,7 @@ pub struct Options {
 }
 
 /// Only Unavailable guarantees that no OpenFile request was issued.
-@derive(Copy) pub enum Error { Unavailable, Dismissed, Cancelled, Timeout, Lost, Invalid, UnsupportedUri, Failed }
+@derive(Copy) pub enum Error { Unavailable, Dismissed, Ended, Cancelled, Timeout, Lost, Invalid, UnsupportedUri, Failed }
 
 priv fn arguments(options: Options, token: str) -> Vec<dbus.Value> fails { Error } {
     let args: Vec<dbus.Named> = [dbus.option("handle_token", .Str(token.clone())), dbus.option("multiple", .Bool(false))]
@@ -40,6 +40,7 @@ priv fn arguments(options: Options, token: str) -> Vec<dbus.Value> fails { Error
 priv fn response(body: Vec<dbus.Value>) -> str fails { Error } {
     if dbus.signature_of(body) != "ua{sv}" { fail .Invalid }
     if body[0] is .Uint32(1) { fail .Dismissed }
+    if body[0] is .Uint32(2) { fail .Ended }
     if !(body[0] is .Uint32(0)) { fail .Failed }
     let .Array { items, .. } = body[1] else { fail .Invalid }
     let path: Option<str> = .None

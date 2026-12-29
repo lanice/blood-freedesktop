@@ -93,7 +93,13 @@ async def main(binary, example):
                 uris *= 2
             if mode == "remote":
                 uris = ["file://example.org/no"]
-            bus.send(response(expected, uris, int(mode in ("dismiss", "example"))))
+            bus.send(
+                response(
+                    expected,
+                    uris,
+                    2 if mode == "ended" else int(mode in ("dismiss", "example")),
+                )
+            )
         return Message.new_method_return(m, "o", [expected])
 
     def observe(m):
@@ -110,6 +116,7 @@ async def main(binary, example):
         "file",
         "legacy",
         "dismiss",
+        "ended",
         "malformed",
         "many",
         "remote",
