@@ -1,0 +1,13 @@
+namespace choose
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, freedesktop.session.Socket } {
+        let session = freedesktop.session.Options.current()
+        let options = freedesktop.portal.Options { title: "Choose one folder", directory: true }
+        match freedesktop.portal.open(session, options, { => false }) {
+            .Ok(path) => { std.sys.Stdio.eprintln(path); 0 }
+            .Err(.Dismissed) => 2
+            .Err(_) => 1
+        }
+    }
+}

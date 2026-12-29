@@ -1,0 +1,8 @@
+Package {
+    name: "choose"
+    caps: [.Clock, .Env, .Random, .Stdio]
+    deps: [
+        Dep { name: "freedesktop.session", caps: [.Clock, .Env], allow_ffi: true }
+        Dep { name: "freedesktop.portal", caps: [.Clock, .Env, .Random], allow_ffi: true }
+    ]
+}

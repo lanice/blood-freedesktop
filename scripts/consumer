@@ -8,21 +8,24 @@ git init -q --bare "$work/lib.git"
 git -C "$work/lib.git" fetch -q --no-tags "$PWD" "$revision"
 git -C "$work/lib.git" update-ref refs/heads/candidate "$revision"
 git -C "$work/lib.git" symbolic-ref HEAD refs/heads/candidate
-git archive "$revision" scripts/private tests/peer.py tests/transport.py tests/session/main.blood | tar -x -C "$work"
+git archive "$revision" scripts/private tests/peer.py tests/transport.py tests/session/main.blood tests/portal.py tests/portal/main.blood examples/choose/main.blood | tar -x -C "$work"
 cd "$work"
 export HOME=$work/home XDG_CACHE_HOME=$work/cache GIT_TERMINAL_PROMPT=0 BLOOD_PKG_ALLOW_LOCAL=1
 mkdir "$HOME" client
 cd client
 cp ../tests/session/main.blood .
+cp ../tests/portal/main.blood portal.blood
+cp ../examples/choose/main.blood choose.blood
 export BLOOD_PKG_CACHE=$work/fresh
 cat >package.blood <<'BLOOD'
 Package {
     name: "transport"
     toolchain: "0.0.26"
-    caps: [.Clock, .Env]
+    caps: [.Clock, .Env, .Random, .Stdio]
 }
 BLOOD
 blood pkg add "file://$work/lib.git" --rev "$revision" --name freedesktop.session --path session --caps Clock,Env --allow-ffi
+blood pkg add "file://$work/lib.git" --rev "$revision" --name freedesktop.portal --path portal --caps Clock,Env,Random --allow-ffi
 blood pkg lock
 grep -Fq "$revision" package.lock
 grep -Fq '3cdae9c1bce764a030183026bdbfbc0dddd2ff38' package.lock
@@ -36,6 +39,11 @@ blood check
 blood lint
 blood build transport.main --release -o transport
 env -u LD_LIBRARY_PATH ../scripts/private python3 ../tests/transport.py "$PWD/transport"
+blood build portaltest.main --release -o portal
+blood build choose.main --release -o choose
+env -u LD_LIBRARY_PATH ../scripts/private python3 ../tests/portal.py "$PWD/portal" "$PWD/choose"
+ldd ./choose > links
+if grep -E "not found|libsecret|libcrypto|libgtk" links; then exit 1; fi
 cmp pinned package.lock
 cp package.blood granted
 sed 's/allow_ffi: true/allow_ffi: false/' granted >package.blood

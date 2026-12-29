@@ -1,0 +1,111 @@
+namespace freedesktop.portal
+
+priv const SERVICE: str = "org.freedesktop.portal.Desktop"
+priv const DESKTOP: str = "/org/freedesktop/portal/desktop"
+priv const CHOOSER: str = "org.freedesktop.portal.FileChooser"
+priv const REQUEST: str = "org.freedesktop.portal.Request"
+priv const ROOT: str = "/org/freedesktop/portal/desktop/request/"
+
+pub enum Pattern { Glob(str), Mime(str) }
+pub struct Filter { pub name: str, pub patterns: Vec<Pattern> }
+pub struct Options {
+    pub title: str
+    pub directory: bool = false
+    pub parent: str = ""
+    pub filters: Vec<Filter> = []
+}
+
+/// Only Unavailable guarantees that no OpenFile request was issued.
+@derive(Copy) pub enum Error { Unavailable, Dismissed, Cancelled, Timeout, Lost, Invalid, UnsupportedUri, Failed }
+
+priv fn arguments(options: Options, token: str) -> Vec<dbus.Value> fails { Error } {
+    let args: Vec<dbus.Named> = [dbus.option("handle_token", .Str(token.clone())), dbus.option("multiple", .Bool(false))]
+    if options.directory { args.push(dbus.option("directory", .Bool(true))) }
+    let filters: Vec<dbus.Value> = []
+    for filter in options.filters {
+        if filter.name.is_empty() || filter.patterns.is_empty() { fail .Invalid }
+        let rules: Vec<dbus.Value> = []
+        for p in filter.patterns {
+            match p {
+                .Mime(s) => rules.push(.Struct([.Uint32(1), .Str(s.clone())])),
+                .Glob(s) => rules.push(.Struct([.Uint32(0), .Str(s.clone())]))
+            }
+        }
+        filters.push(.Struct([.Str(filter.name.clone()), dbus.Value.array("(us)", rules)]))
+    }
+    if !filters.is_empty() { args.push(dbus.option("filters", dbus.Value.array("(sa(us))", filters))) }
+    [.Str(options.parent.clone()), .Str(options.title.clone()), dbus.dictionary(args)]
+}
+
+priv fn response(body: Vec<dbus.Value>) -> str fails { Error } {
+    if dbus.signature_of(body) != "ua{sv}" { fail .Invalid }
+    if body[0] is .Uint32(1) { fail .Dismissed }
+    if !(body[0] is .Uint32(0)) { fail .Failed }
+    let .Array { items, .. } = body[1] else { fail .Invalid }
+    let path: Option<str> = .None
+    for item in items {
+        let .Entry { key, value } = item else { fail .Invalid }
+        if !(Box.view(key) is .Str("uris")) { continue }
+        if path is .Some(_) { fail .Invalid }
+        let .Variant(v) = Box.view(value) else { fail .Invalid }
+        let .Array { element: "s", items: uris } = Box.view(v) else { fail .Invalid }
+        if uris.len() != 1 { fail .Invalid }
+        let .Str(uri) = uris[0] else { fail .Invalid }
+        path = local_path(uri)
+        if path is .None { fail .UnsupportedUri }
+    }
+    path ?? fail .Invalid
+}
+
+priv fn choose(session: freedesktop.session.Options, options: Options, cancelled: () -> bool) -> str
+    needs { freedesktop.session.Socket, std.sys.Clock, std.sys.Random } fails { Error, freedesktop.session.Error } {
+    let bus = freedesktop.session.Bus.open(session, SERVICE, cancelled)?
+    defer bus.close()
+    // Check availability before sending anything that might show a window.
+    let reply = bus.call(DESKTOP, dbus.PROPERTIES, "Get", [.Str(CHOOSER), .Str("version")], cancelled) catch {
+        freedesktop.session.Error.Refused(name) => {
+            if name == dbus.ERROR_UNKNOWN_INTERFACE || name == dbus.ERROR_UNKNOWN_PROPERTY || name == dbus.ERROR_UNKNOWN_METHOD {
+                fail Error.Unavailable
+            }
+            fail Error.Failed
+        }
+        _ => ?
+    }
+    if reply.body.len() != 1 { fail Error.Invalid }
+    let .Some(.Variant(version)) = reply.arg(0) else { fail Error.Invalid }
+    let .Uint32(level) = Box.view(version) else { fail Error.Invalid }
+    if options.directory && level < 3 { fail Error.Unavailable }
+    let random = std.sys.Random.bytes(16) ?? fail Error.Failed
+    let token = "blood_${std.text.to_hex(random)}"
+    let unique = bus.unique()
+    let sender = unique[1..unique.len()].clone().replace(".", "_")
+    let handle = "$ROOT$sender/$token"
+    let args = arguments(options, token)?
+    // Subscribe before OpenFile. Older portals can return a different path.
+    // The session queues early signals until we know it.
+    bus.subscribe(REQUEST, "Response", "", cancelled)?
+    let result = try {
+        let opened = bus.call(DESKTOP, CHOOSER, "OpenFile", move args, cancelled)?
+        let .Some(.Path(path)) = opened.arg(0) else { fail Error.Invalid }
+        if opened.body.len() != 1 || !path.starts_with(ROOT) { fail Error.Invalid }
+        handle = path.clone()
+        bus.signal(handle, REQUEST, "Response", cancelled)?
+    } catch { e => { bus.dismiss(handle, REQUEST, "Close"); fail e } }
+    if cancelled() { fail Error.Cancelled }
+    response(result.body)?
+}
+
+/// Run on a worker. A successful result owns its path. Keep the callback
+/// cheap and leave it true once cancelled, until this call returns.
+pub fn open(session: freedesktop.session.Options, options: Options, cancelled: () -> bool)
+    -> Result<str, Error> needs { freedesktop.session.Socket, std.sys.Clock, std.sys.Random } {
+    try { .Ok(choose(session, options, cancelled)?) } catch {
+        freedesktop.session.Error.Unavailable => .Err(.Unavailable),
+        freedesktop.session.Error.Cancelled => .Err(.Cancelled),
+        freedesktop.session.Error.Timeout => .Err(.Timeout),
+        freedesktop.session.Error.Lost => .Err(.Lost),
+        freedesktop.session.Error.Invalid => .Err(.Invalid),
+        freedesktop.session.Error.Refused(_) => .Err(.Failed),
+        e => .Err(e)
+    }
+}
