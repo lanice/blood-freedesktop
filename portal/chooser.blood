@@ -18,18 +18,37 @@ pub struct Options {
 /// Only Unavailable guarantees that no OpenFile request was issued.
 @derive(Copy) pub enum Error { Unavailable, Dismissed, Ended, Cancelled, Timeout, Lost, Invalid, UnsupportedUri, Failed }
 
+// Some older portals use a single identifier or replace the token. Never
+// accept another client's sender component, even from the portal itself.
+priv fn request_path(path: str, sender: str) -> bool {
+    if !path.starts_with(ROOT) || path.len() <= ROOT.len() { return false }
+    let rest: str = path[ROOT.len()..path.len()].clone()
+    if !rest.contains("/") { return true }
+    let prefix = "$sender/"
+    if !rest.starts_with(prefix) || rest.len() == prefix.len() { return false }
+    !rest[prefix.len()..rest.len()].contains("/")
+}
+
 priv fn arguments(options: Options, token: str) -> Vec<dbus.Value> fails { Error } {
+    let bytes = options.title.len() + options.parent.len()
+    if bytes > 65536 || options.filters.len() > 128 ||
+        options.title.contains("\u{0}") || options.parent.contains("\u{0}") { fail .Invalid }
+    let patterns = 0u64
     let args: Vec<dbus.Named> = [dbus.option("handle_token", .Str(token.clone())), dbus.option("multiple", .Bool(false))]
     if options.directory { args.push(dbus.option("directory", .Bool(true))) }
     let filters: Vec<dbus.Value> = []
     for filter in options.filters {
-        if filter.name.is_empty() || filter.patterns.is_empty() { fail .Invalid }
+        bytes += filter.name.len()
+        patterns += filter.patterns.len()
+        if bytes > 65536 || patterns > 256 || filter.name.is_empty() ||
+            filter.name.contains("\u{0}") || filter.patterns.is_empty() { fail .Invalid }
         let rules: Vec<dbus.Value> = []
         for p in filter.patterns {
-            match p {
-                .Mime(s) => rules.push(.Struct([.Uint32(1), .Str(s.clone())])),
-                .Glob(s) => rules.push(.Struct([.Uint32(0), .Str(s.clone())]))
-            }
+            let text = match p { .Mime(s) => s, .Glob(s) => s }
+            bytes += text.len()
+            if bytes > 65536 || text.is_empty() || text.contains("\u{0}") { fail .Invalid }
+            let kind = if p is .Mime(_) { 1u32 } else { 0u32 }
+            rules.push(.Struct([.Uint32(kind), .Str(text.clone())]))
         }
         filters.push(.Struct([.Str(filter.name.clone()), dbus.Value.array("(us)", rules)]))
     }
@@ -60,6 +79,9 @@ priv fn response(body: Vec<dbus.Value>) -> str fails { Error } {
 
 priv fn choose(session: freedesktop.session.Options, options: Options, cancelled: () -> bool) -> str
     needs { freedesktop.session.Socket, std.sys.Clock, std.sys.Random } fails { Error, freedesktop.session.Error } {
+    let random = std.sys.Random.bytes(16) ?? fail Error.Failed
+    let token = "blood_${std.text.to_hex(random)}"
+    let args = arguments(options, token)?
     let bus = freedesktop.session.Bus.open(session, SERVICE, cancelled)?
     defer bus.close()
     // Check availability before sending anything that might show a window.
@@ -76,19 +98,16 @@ priv fn choose(session: freedesktop.session.Options, options: Options, cancelled
     let .Some(.Variant(version)) = reply.arg(0) else { fail Error.Invalid }
     let .Uint32(level) = Box.view(version) else { fail Error.Invalid }
     if options.directory && level < 3 { fail Error.Unavailable }
-    let random = std.sys.Random.bytes(16) ?? fail Error.Failed
-    let token = "blood_${std.text.to_hex(random)}"
     let unique = bus.unique()
     let sender = unique[1..unique.len()].clone().replace(".", "_")
     let handle = "$ROOT$sender/$token"
-    let args = arguments(options, token)?
     // Subscribe before OpenFile. Older portals can return a different path.
     // The session queues early signals until we know it.
     bus.subscribe(REQUEST, "Response", "", cancelled)?
     let result = try {
         let opened = bus.call(DESKTOP, CHOOSER, "OpenFile", move args, cancelled)?
         let .Some(.Path(path)) = opened.arg(0) else { fail Error.Invalid }
-        if opened.body.len() != 1 || !path.starts_with(ROOT) { fail Error.Invalid }
+        if opened.body.len() != 1 || !request_path(path, sender) { fail Error.Invalid }
         handle = path.clone()
         bus.signal(handle, REQUEST, "Response", cancelled)?
     } catch { e => { bus.dismiss(handle, REQUEST, "Close"); fail e } }

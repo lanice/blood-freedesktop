@@ -21,10 +21,10 @@ pub fn main() -> u8 {
             (mode == "cancel" || mode == "early") && std.sys.Clock.now() >= stop
         })
         let ok = match result {
-            .Ok(path) => (mode == "folder" || mode == "file" || mode == "legacy") && path == "/a +☃%20"
+            .Ok(path) => (mode == "folder" || mode == "file" || mode == "legacy" || mode == "flat") && path == "/a +☃%20"
             .Err(.Dismissed) => mode == "dismiss"
             .Err(.Ended) => mode == "ended"
-            .Err(.Invalid) => mode == "malformed" || mode == "many" || mode == "handle"
+            .Err(.Invalid) => mode == "malformed" || mode == "many" || mode == "handle" || mode == "foreign"
             .Err(.UnsupportedUri) => mode == "remote"
             .Err(.Failed) => mode == "error"
             .Err(.Cancelled) => mode == "cancel" || mode == "early"

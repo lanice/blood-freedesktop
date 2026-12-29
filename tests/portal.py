@@ -69,11 +69,17 @@ async def main(binary, example):
         expected = f"{DESKTOP}/request/{m.sender[1:].replace('.', '_')}/{token}"
         if mode in ("legacy", "cancel"):
             expected += "_different"
+        if mode == "flat":
+            expected = f"{DESKTOP}/request/{token}"
         calls.append(mode)
         if mode == "error":
             return Message.new_error(
                 m, "org.freedesktop.DBus.Error.Failed", "synthetic"
             )
+        if mode == "foreign":
+            foreign = f"{DESKTOP}/request/other_client/{token}"
+            bus.send(response(foreign, ["file:///wrong"]))
+            return Message.new_method_return(m, "o", [foreign])
         if mode == "handle":
             return Message.new_method_return(m, "o", ["/wrong"])
         if mode == "early":
@@ -115,6 +121,8 @@ async def main(binary, example):
         "folder",
         "file",
         "legacy",
+        "flat",
+        "foreign",
         "dismiss",
         "ended",
         "malformed",
@@ -137,7 +145,7 @@ async def main(binary, example):
         )
         if mode != "old":
             assert calls.pop() == mode
-        if mode in ("cancel", "early", "timeout"):
+        if mode in ("cancel", "early", "timeout", "foreign"):
             await asyncio.wait_for(closed.wait(), 1)
         if mode == "lost":
             await bus.request_name(NAME)

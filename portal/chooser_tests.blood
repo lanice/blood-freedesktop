@@ -1,0 +1,29 @@
+namespace freedesktop.portal
+
+test "a returned handle belongs to this sender or a legacy one-component request" {
+    assert request_path("${ROOT}1_29/token", "1_29")
+    assert request_path("${ROOT}legacy", "1_29")
+    for invalid in ["/wrong", "${ROOT}1_290/token", "${ROOT}1_29/token/extra"] {
+        assert !request_path(invalid, "1_29")
+    }
+}
+
+test "invalid filter text and empty rule sets fail before calling OpenFile" {
+    for filter in [
+        Filter { name: "Empty", patterns: [] },
+        Filter { name: "Bad", patterns: [.Mime("")] },
+        Filter { name: "Bad", patterns: [.Glob("abc\u{0}def")] }
+    ] {
+        let options = Options { title: "Title", filters: [filter.clone()] }
+        assert (try arguments(options, "token")) is .Err(.Invalid)
+    }
+}
+
+test "empty and duplicate URI results are rejected" {
+    let one = dbus.Value.array("s", [.Str("file:///a")])
+    let empty = dbus.Value.array("s", [])
+    let duplicate = dbus.dictionary([dbus.option("uris", one.clone()), dbus.option("uris", one.clone())])
+    assert (try response([.Uint32(0), duplicate])) is .Err(.Invalid)
+    assert (try response([.Uint32(0), dbus.dictionary([dbus.option("uris", empty)])])) is .Err(.Invalid)
+    assert (try response([.Uint32(0), dbus.dictionary([])])) is .Err(.Invalid)
+}
