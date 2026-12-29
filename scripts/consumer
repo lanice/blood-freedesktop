@@ -8,7 +8,7 @@ git init -q --bare "$work/lib.git"
 git -C "$work/lib.git" fetch -q --no-tags "$PWD" "$revision"
 git -C "$work/lib.git" update-ref refs/heads/candidate "$revision"
 git -C "$work/lib.git" symbolic-ref HEAD refs/heads/candidate
-git archive "$revision" scripts/private scripts/keyring tests examples | tar -x -C "$work"
+git archive "$revision" scripts/private scripts/keyring scripts/locked tests examples | tar -x -C "$work"
 cd "$work"
 export GIT_TERMINAL_PROMPT=0 BLOOD_PKG_ALLOW_LOCAL=1
 for mode in portal secrets both; do

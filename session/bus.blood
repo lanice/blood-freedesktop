@@ -113,12 +113,27 @@ priv fn invoke(mut b: Bus, move m: dbus.Message, cancelled: () -> bool) -> dbus.
     }
 }
 
-priv fn owner(mut b: Bus, cancelled: () -> bool) -> str needs { Socket, std.sys.Clock } fails { Error } {
-    let m = dbus.method_call(dbus.BUS_NAME, dbus.BUS_PATH, dbus.BUS_NAME, "GetNameOwner", [.Str(b.service.clone())])
+priv fn name_owner(mut b: Bus, service: str, cancelled: () -> bool) -> str needs { Socket, std.sys.Clock } fails { Error } {
+    let m = dbus.method_call(dbus.BUS_NAME, dbus.BUS_PATH, dbus.BUS_NAME, "GetNameOwner", [.Str(service.clone())])
     let reply = invoke(mut b, move m, cancelled)?
     let .Some(.Str(name)) = reply.arg(0) else { fail .Invalid }
     if !name.starts_with(":") || !dbus.valid_bus_name(name) { fail .Invalid }
     name.clone()
+}
+
+priv fn owner(mut b: Bus, cancelled: () -> bool) -> str needs { Socket, std.sys.Clock } fails { Error } {
+    let name = b.service.clone()
+    name_owner(mut b, name, cancelled)?
+}
+
+/// Compare a secondary name to the pinned unique owner without activating it.
+pub fn Bus.also_owns(mut b: Bus, name: str, cancelled: () -> bool) -> bool
+    needs { Socket, std.sys.Clock } fails { Error } {
+    let other = name_owner(mut b, name, cancelled) catch {
+        Error.Refused("org.freedesktop.DBus.Error.NameHasNoOwner") => return false,
+        _ => ?
+    }
+    other == b.owner
 }
 
 priv fn follow(mut b: Bus, cancelled: () -> bool) -> str needs { Socket, std.sys.Clock } fails { Error } {

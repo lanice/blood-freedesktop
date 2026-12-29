@@ -8,3 +8,9 @@
 The dependency license only covers the upstream material. The owner has yet to select terms for blood-freedesktop.
 
 The optional secrets package links [OpenSSL 3](https://openssl-library.org/) (Apache-2.0, [terms](https://github.com/openssl/openssl/blob/master/LICENSE.txt)). EVP performs the key agreement, validation, HKDF, AES-CBC and padding required by the [Secret Service transfer specification](https://specifications.freedesktop.org/secret-service/latest/ch07s03.html). The algorithm is dictated by that protocol. No plaintext fallback is offered. The legacy group and unauthenticated transfer cipher require a trusted local session bus and keyring.
+
+## Prompt cancellation
+
+The [prompt lifetime rules](https://specifications.freedesktop.org/secret-service/latest/prompts.html) make prompts specific to a connection. [Object paths](https://specifications.freedesktop.org/secret-service/latest/object-paths.html) distinguish collections, items and sessions. We validate each role and match the exact prompt on the original unique owner.
+
+With [GNOME Keyring 50.0](https://download.gnome.org/sources/gnome-keyring/50/gnome-keyring-50.0.tar.xz), cancelling an active unlock via Dismiss aborted the disposable daemon in `perform_next_unlock` (daemon/dbus/gkd-secret-unlock.c). [libsecret 0.21.7](https://download.gnome.org/sources/libsecret/0.21/libsecret-0.21.7.tar.xz) also sends Dismiss from its cancellation callback. When the pinned owner also owns `org.gnome.keyring`, our unlock path ends the dedicated connection instead. The provider may keep its own window until user dismissal. Other prompt cancellations send Dismiss on a best-effort basis. The private GCR test requires a still-running daemon and a successful fresh unlock. These sources were reviewed for interoperability. No GNOME source was copied.

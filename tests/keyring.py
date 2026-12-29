@@ -27,6 +27,8 @@ async def main(binary):
     os.environ["MODE"] = "unavailable"
     await run(binary)
     await bus.request_name(NAME)
+    # A different provider owning the GNOME name cannot suppress Dismiss.
+    await other.request_name("org.gnome.keyring")
     dismissed = asyncio.Event()
     errors = []
 

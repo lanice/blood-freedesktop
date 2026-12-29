@@ -2,6 +2,7 @@
 # No service directories, activation helpers, inherited sockets or display.
 set -euo pipefail
 umask 077
+ulimit -c 0
 home=$(mktemp -d /tmp/blood-bus.XXXXXXXX)
 trap 'rm -rf "$home"' EXIT
 cat > "$home/config.xml" <<XML

@@ -3,6 +3,7 @@
 set -euo pipefail
 [[ $HOME == /tmp/blood-bus.* && $XDG_RUNTIME_DIR == "$HOME" && -S $HOME/bus ]]
 [[ $DBUS_SESSION_BUS_ADDRESS == "unix:path=$HOME/bus,guid="* && $DBUS_SESSION_BUS_ADDRESS != *";"* ]]
+locked=$(realpath "$(dirname "$0")/locked")
 cd "$HOME"
 printf disposable | gnome-keyring-daemon --unlock --components=secrets \
   --control-directory="$HOME/keyring" --foreground >daemon.log 2>&1 &
@@ -17,6 +18,7 @@ if ! MODE=real timeout 12 "$2" >repeat.log 2>&1; then
   echo "Replacement or lookup failed" >&2
   exit 1
 fi
+timeout 20 private-prompter "$locked" "$2"
 if grep -qaF 'synthetic-keyring-' ./*.log; then
   echo "Credential reached output" >&2
   exit 1

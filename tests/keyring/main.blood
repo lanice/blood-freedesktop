@@ -4,11 +4,25 @@ priv fn exercise(session: freedesktop.session.Options, mode: str, stop: u64)
     needs { freedesktop.session.Socket, freedesktop.secrets.Crypto, std.sys.Clock } fails { freedesktop.secrets.Error } {
     let q = freedesktop.secrets.Query {
         attributes: [.{ name: "fixture", value: "local" }, .{ name: "purpose", value: "check" }]
-        unlock: mode != "locked"
-        parent: "123"
+        unlock: mode != "locked" && mode != "prompt-locked"
+        parent: if mode.starts_with("prompt-") { "" } else { "123" }
     }
     if mode == "plain" || mode == "reject" || mode == "create" {
         freedesktop.secrets.store(session, q, .{ label: "Fixture only" }, [13, 37], { => false })?
+        return
+    }
+    if mode.starts_with("prompt-") {
+        let value: Vec<u8> = [0, 42, 255]
+        defer value.truncate_zeroize(0)
+        if mode == "prompt-seed" {
+            freedesktop.secrets.store(session, q, .{ label: "Private unlock check" }, value, { => false })?
+            return
+        }
+        let bytes = freedesktop.secrets.lookup(session, q, { => mode == "prompt-cancel" && std.sys.Clock.now() >= stop })?
+        let same = bytes == value
+        bytes.truncate_zeroize(0)
+        if mode != "prompt-unlock" || !same { fail .Failed }
+        freedesktop.secrets.remove(session, q, { => false })?
         return
     }
     if mode == "real" {
@@ -50,16 +64,16 @@ pub fn main() -> u8 {
         if !home.starts_with("/tmp/blood-bus.") || !session.address.starts_with("unix:path=$home/bus,guid=")
             || session.address.contains(";") || std.sys.Env.var("XDG_RUNTIME_DIR") != .Some(home.clone()) { return 2 }
         let mode = std.sys.Env.var("MODE") ?? ""
-        session.timeout_ms = 700
-        let stop = std.sys.Clock.now() + 200000000
+        session.timeout_ms = if mode.starts_with("prompt-") { 8000u32 } else { 700u32 }
+        let stop = std.sys.Clock.now() + if mode == "prompt-cancel" { 2000000000u64 } else { 200000000u64 }
         let ok = try {
             exercise(session, mode, stop)?
-            mode == "real" || mode == "search" || mode == "unlock" || mode == "delete"
+            mode == "prompt-seed" || mode == "prompt-unlock" || mode == "real" || mode == "search" || mode == "unlock" || mode == "delete"
         } catch {
             freedesktop.secrets.Error.Unavailable => mode == "unavailable"
             freedesktop.secrets.Error.Absent => mode == "absent"
-            freedesktop.secrets.Error.Locked => mode == "locked" || mode == "denied"
-            freedesktop.secrets.Error.Cancelled => mode == "cancel" || mode == "dismiss"
+            freedesktop.secrets.Error.Locked => mode == "locked" || mode == "denied" || mode == "prompt-locked"
+            freedesktop.secrets.Error.Cancelled => mode == "cancel" || mode == "dismiss" || mode == "prompt-cancel" || mode == "prompt-dismiss"
             freedesktop.secrets.Error.Timeout => mode == "timeout"
             freedesktop.secrets.Error.Lost => mode == "lost"
             freedesktop.secrets.Error.Invalid => mode == "malformed" || mode == "path" || mode == "nested" || mode == "collection"

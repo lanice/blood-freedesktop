@@ -30,6 +30,7 @@
       clang = pkgs.llvmPackages_21.clang;
       tools = [
         (pkgs.callPackage ./nix/portal.nix { })
+        (pkgs.callPackage ./nix/prompt.nix { })
         blood
         clang
         pkgs.gitMinimal

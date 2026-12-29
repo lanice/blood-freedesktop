@@ -1,0 +1,56 @@
+#!/usr/bin/env bash
+# Run by private-prompter with the disposable keyring in scripts/keyring.
+set -euo pipefail
+[[ $HOME == /tmp/blood-bus.* && $XDG_RUNTIME_DIR == "$HOME" && -S $HOME/bus ]]
+[[ $DBUS_SESSION_BUS_ADDRESS == "unix:path=$HOME/bus,guid="* && $DBUS_SESSION_BUS_ADDRESS != *";"* ]]
+[[ -n $DISPLAY && -n $XAUTHORITY && -n $PROMPTER ]]
+name_owner() {
+  gdbus call --session --dest org.freedesktop.DBus --object-path /org/freedesktop/DBus \
+    --method org.freedesktop.DBus.GetNameOwner "$1"
+}
+owner=$(name_owner org.freedesktop.secrets)
+[[ $owner == "$(name_owner org.gnome.keyring)" ]]
+MODE=prompt-seed "$1"
+gdbus call --session --dest org.freedesktop.secrets --object-path /org/freedesktop/secrets \
+  --method org.freedesktop.Secret.Service.Lock '["/org/freedesktop/secrets/collection/login"]' >/dev/null
+MODE=prompt-locked "$1"
+"$PROMPTER" >prompter.log 2>&1 &
+prompt=$!
+app=
+trap 'kill "$prompt" ${app:+"$app"} 2>/dev/null || true' EXIT
+gdbus wait --session --timeout 5 org.gnome.keyring.SystemPrompter
+for mode in prompt-cancel prompt-dismiss prompt-unlock; do
+  MODE=$mode "$1" &
+  app=$!
+  window=$(timeout 5 xdotool search --sync --onlyvisible --pid "$prompt" | head -n1)
+  [[ $(xdotool getwindowname "$window") == "Unlock Login Keyring" ]]
+  sleep .35
+  if [[ $mode != prompt-cancel ]]; then
+    xdotool windowfocus "$window"
+    if [[ $mode == prompt-dismiss ]]; then
+      xdotool key Escape
+    else
+      printf disposable | xdotool type --file -
+      xdotool key Return
+    fi
+  fi
+  wait "$app"
+  app=
+  if [[ $mode == prompt-cancel ]]; then
+    # The call must have returned and the keyring must still be usable.
+    # The daemon may keep its window up until the user dismisses it.
+    MODE=prompt-locked "$1"
+    if xdotool search --onlyvisible --pid "$prompt" >/dev/null 2>&1; then
+      echo "Dismissing the service-owned window after client cancellation"
+      xdotool windowfocus "$window" key Escape
+    fi
+  fi
+  for _ in {1..60}; do
+    if ! xdotool search --onlyvisible --pid "$prompt" >/dev/null 2>&1; then break; fi
+    sleep .05
+  done
+  if xdotool search --onlyvisible --pid "$prompt" >/dev/null 2>&1; then exit 1; fi
+  if [[ $mode != prompt-unlock ]]; then MODE=prompt-locked "$1"; fi
+done
+[[ $owner == "$(name_owner org.freedesktop.secrets)" ]]
+echo 'GNOME Keyring prompt cancellation, dismissal and successful unlock passed'
