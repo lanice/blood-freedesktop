@@ -28,12 +28,18 @@
       session = pkgs.callPackage ./nix/session.nix { };
       secrets = pkgs.callPackage ./nix/secrets.nix { };
       clang = pkgs.llvmPackages_21.clang;
-      tools = [
-        (pkgs.callPackage ./nix/portal.nix { })
-        (pkgs.callPackage ./nix/prompt.nix { })
+      compiler = [
         blood
         clang
         pkgs.gitMinimal
+        pkgs.cacert
+      ];
+      tools = compiler ++ [
+        (pkgs.callPackage ./nix/portal.nix { })
+        (pkgs.callPackage ./nix/prompt.nix { })
+        pkgs.nixfmt
+        pkgs.ruff
+        pkgs.shellcheck
         pkgs.dbus
         pkgs.gnome-keyring
         pkgs.glib.bin
@@ -63,8 +69,10 @@
       };
       env = {
         BLOOD_TOOLCHAIN = "local";
+        NIX_NO_SELF_RPATH = "1";
         BLOOD_CC = "${clang}/bin/clang";
       };
+      cryptoHook = ''export NIX_LDFLAGS="-rpath ${pkgs.openssl.out}/lib $NIX_LDFLAGS"'';
     in
     {
       packages.x86_64-linux.blood = blood;
@@ -83,7 +91,7 @@
             }
           )
           ''
-            export NIX_LDFLAGS="-rpath ${pkgs.openssl.out}/lib $NIX_LDFLAGS"
+            ${cryptoHook}
             export HOME=$TMPDIR BLOOD_PKG_CACHE=$TMPDIR/packages BLOOD_OFFLINE=1
             cp -r --no-preserve=mode ${deps} "$BLOOD_PKG_CACHE"
             cp -r ${self} source
@@ -93,6 +101,26 @@
             scripts/check
             touch "$out"
           '';
+      # Minimal shells for applications. Only contributors need the private
+      # daemons, virtual displays and Python test peers below.
+      devShells.x86_64-linux.portal = pkgs.mkShell (
+        env
+        // {
+          packages = compiler;
+          buildInputs = [ session ];
+        }
+      );
+      devShells.x86_64-linux.secrets = pkgs.mkShell (
+        env
+        // {
+          packages = compiler;
+          buildInputs = [
+            session
+            secrets
+          ];
+          shellHook = cryptoHook;
+        }
+      );
       devShells.x86_64-linux.default = pkgs.mkShell (
         env
         // {
@@ -100,11 +128,8 @@
             session
             secrets
           ];
-          shellHook = ''export NIX_LDFLAGS="-rpath ${pkgs.openssl.out}/lib $NIX_LDFLAGS"'';
-          packages = tools ++ [
-            pkgs.nixfmt
-            pkgs.ruff
-          ];
+          shellHook = cryptoHook;
+          packages = tools;
         }
       );
     };
