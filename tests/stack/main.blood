@@ -1,0 +1,49 @@
+namespace stack
+
+priv const NAME: str = "org.example.BloodTest"
+
+priv fn call(member: str) -> dbus.Message {
+    dbus.method_call(NAME, "/test", NAME, member, [])
+}
+
+pub fn main() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Net, std.sys.Poll, std.sys.Unix } {
+    let home = std.sys.Env.var("HOME") ?? ""
+    let address = std.sys.Env.var("DBUS_SESSION_BUS_ADDRESS") ?? ""
+    if !home.starts_with("/tmp/blood-bus.") || !address.starts_with("unix:path=$home/bus,") { return 2 }
+    try {
+        let bus = dbus.io.Bus.open(address)?
+        defer bus.close()
+        let signal = bus.link.add_match(dbus.Match { sender: NAME, interface: NAME, member: "Done" }, std.sys.Clock.now())?
+        let owner = bus.link.add_match(dbus.Match { sender: dbus.BUS_NAME, interface: dbus.BUS_NAME,
+            member: "NameOwnerChanged", arg0: NAME }, std.sys.Clock.now())?
+        let reply = bus.call(call("Echo"))?
+        if reply.body != [.Str("live")] { return 3 }
+        let end = std.sys.Clock.now() + 2000000000
+        let rejected = bus.link.call(call("Reject"), std.sys.Clock.now(), dbus.CALL_TIMEOUT)?
+        let seen = false
+        loop {
+            match bus.next_event(.Some(end))? {
+                .Some(.Signal { rules, message }) if rules.contains(signal) => seen = message.body == [.Str("first")],
+                .Some(.Failed { serial, name, .. }) if serial == rejected && name == dbus.ERROR_FAILED => break,
+                .None => return 4,
+                _ => {}
+            }
+        }
+        if !seen { return 5 }
+        let _ = bus.call(call("Release"))?
+        loop {
+            match bus.next_event(.Some(end))? {
+                .Some(.Signal { rules, message }) if rules.contains(owner) && message.arg(2) == .Some(.Str("")) => break,
+                .None => return 6,
+                _ => {}
+            }
+        }
+        // A bounded wait gives control back while the peer still holds the call.
+        let stalled = dbus.method_call(reply.sender, "/test", NAME, "Stall", [])
+        let id = bus.link.call(stalled, std.sys.Clock.now(), dbus.CALL_TIMEOUT)?
+        let stop = std.sys.Clock.now() + 100000000
+        while std.sys.Clock.now() < stop { bus.step(.Some(stop))? }
+        if bus.link.take_answer(id) is .Some(_) || std.sys.Clock.now() >= end { return 7 }
+        0
+    } catch { dbus.Error.Closed | dbus.Error.Malformed { .. } | dbus.Error.TooBig { .. } => 10, dbus.io.BusError.NoBus { .. } | dbus.io.BusError.Refused { .. } => 11, std.sys.IoError { .. } => 12 }
+}

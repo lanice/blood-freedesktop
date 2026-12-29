@@ -1,0 +1,8 @@
+# Dependencies and design sources
+
+- [dbus.blood v0.1.0](https://github.com/rvben/dbus.blood/tree/3cdae9c1bce764a030183026bdbfbc0dddd2ff38), copyright 2026 Ruben J. Jongejan, [MIT](LICENSE.dbus.blood). Blood locks the I/O-free dbus package and the Clock, Env and Net driver dbus.io. The latter is exercised independently. Its Bus.open waits for Hello without a caller deadline and uses blocking connect and flush. Bus.call waits for up to 25 seconds. Connection events own their messages, while take_output transfers the queued chunks. We use the engine without descriptor negotiation and pin destinations to unique names because a reply to a well-known name alone is insufficient sender verification.
+- [blood-credentials](https://github.com/msalexms/blood-credentials/tree/c23ed03e43aeb736ba7515cb70ea30e1bffa551b) (MIT) reviewed only. Fixed service/username attributes, its own cryptographic implementation and fallback to plain sessions do not meet this API's requirements. No source copied.
+- [D-Bus specification](https://dbus.freedesktop.org/doc/dbus-specification.html) for name ownership, activation, match rules and message ordering. [FileChooser](https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.FileChooser.html) and [Request](https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.Request.html) for subscription before OpenFile and handle lifetime. [Secret Service](https://specifications.freedesktop.org/secret-service/latest/) for attributes, default alias, encrypted session and prompt semantics.
+- Tests use dbus-daemon and Python dbus-fast as independent implementations.
+
+The dependency license only covers the upstream material. The owner has yet to select terms for blood-dbus.

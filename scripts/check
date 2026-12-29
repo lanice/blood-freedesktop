@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+set -euo pipefail
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+blood check
+blood lint
+blood build stack.main --release -o "$work/stack"
+scripts/private python3 tests/peer.py "$work/stack"

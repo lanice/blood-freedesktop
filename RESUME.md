@@ -1,0 +1,6 @@
+# v0.1.0 candidate
+
+- Started from an absent sibling and SirenSynth e8a0f66 (unrelated untracked naming notes preserved). Baseline Blood platform tests 7/7, platform-check and installed X11/Wayland passed in isolation.
+- Blood 0.0.26. Upstream dbus.blood 3cdae9c1 checked, 58 tests passed. Pinned Git packages passed the dbus-fast private peer in scripts/check and nix flake check -L.
+- Clean Git resolution failed with “'dbus.portal' sits under 'dbus': names under 'dbus.' must share one repository URL”. A disposable client locked, built and ran desktop.portal and desktop.secrets with desktop.session and both upstream packages. Use those names.
+- Next implement cancellable Linux transport over dbus.Connection, then chooser, consumer, encrypted secrets and cross-read checks. No publication or license decision.

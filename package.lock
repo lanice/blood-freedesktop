@@ -1,0 +1,22 @@
+Lock {
+  deps: [
+    LockedDep {
+      name: "dbus"
+      url: "https://github.com/rvben/dbus.blood.git"
+      version: "0.1.0"
+      commit: "3cdae9c1bce764a030183026bdbfbc0dddd2ff38"
+      hash: "blake3:b390793f1e5a738694e6c49e1cbd20fab3c3edb12b30dabb31d19a53572420da"
+      path: "dbus"
+    }
+    LockedDep {
+      name: "dbus.io"
+      url: "https://github.com/rvben/dbus.blood.git"
+      version: "0.1.0"
+      commit: "3cdae9c1bce764a030183026bdbfbc0dddd2ff38"
+      hash: "blake3:4469a5140de9739d5d1886b514eb1e935c4641ab37c71239846901dedc50cc88"
+      path: "io"
+      deps: ["dbus"]
+      caps: [.Clock, .Env, .Net]
+    }
+  ]
+}

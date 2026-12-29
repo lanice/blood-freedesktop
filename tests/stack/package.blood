@@ -1,0 +1,8 @@
+Package {
+    name: "stack"
+    caps: [.Clock, .Env, .Net, .Stdio]
+    deps: [
+        Dep { name: "dbus", source: .Git { url: "https://github.com/rvben/dbus.blood.git", rev: "3cdae9c1bce764a030183026bdbfbc0dddd2ff38", path: "dbus" }, caps: [] }
+        Dep { name: "dbus.io", source: .Git { url: "https://github.com/rvben/dbus.blood.git", rev: "3cdae9c1bce764a030183026bdbfbc0dddd2ff38", path: "io" }, caps: [.Clock, .Env, .Net] }
+    ]
+}

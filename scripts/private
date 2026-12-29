@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# No service directories, activation helpers, inherited sockets or display.
+set -euo pipefail
+umask 077
+home=$(mktemp -d /tmp/blood-bus.XXXXXXXX)
+trap 'rm -rf "$home"' EXIT
+cat > "$home/config.xml" <<XML
+<busconfig>
+  <type>session</type>
+  <listen>unix:path=$home/bus</listen>
+  <policy context="default">
+    <allow send_destination="*"/>
+    <allow receive_sender="*"/>
+    <allow own="*"/>
+  </policy>
+</busconfig>
+XML
+env -i PATH="$PATH" HOME="$home" LANG=C.UTF-8 XDG_RUNTIME_DIR="$home" \
+  XDG_DATA_HOME="$home/data" XDG_CACHE_HOME="$home/cache" XDG_CONFIG_HOME="$home/config" \
+  XDG_STATE_HOME="$home/state" XDG_DATA_DIRS="$home/empty" XDG_CONFIG_DIRS="$home/empty" \
+  DBUS_SYSTEM_BUS_ADDRESS="unix:path=$home/no-system" \
+  dbus-run-session --config-file="$home/config.xml" -- "$@"

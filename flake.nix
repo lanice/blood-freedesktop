@@ -1,0 +1,91 @@
+{
+  description = "Blood clients for Linux desktop services";
+  inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
+  outputs =
+    { self, nixpkgs }:
+    let
+      pkgs = nixpkgs.legacyPackages.x86_64-linux;
+      blood = pkgs.stdenv.mkDerivation {
+        pname = "blood";
+        version = "0.0.26";
+        src = pkgs.fetchurl {
+          url = "https://github.com/anomalyco/blood/releases/download/v0.0.26/blood-0.0.26-linux-x86_64.tar.gz";
+          hash = "sha256-SNhVlUCDERKuNdVpnbmQ7sUXZWbu6OOsKVBf005iweY=";
+        };
+        sourceRoot = ".";
+        nativeBuildInputs = [ pkgs.autoPatchelfHook ];
+        dontBuild = true;
+        dontStrip = true;
+        installPhase = ''
+          runHook preInstall
+          root=$(dirname "$(find . -name std-store -type d)")
+          mkdir -p $out/bin $out/lib
+          cp -r "$root" $out/lib/blood
+          ln -s $out/lib/blood/blood $out/bin/blood
+          runHook postInstall
+        '';
+      };
+      clang = pkgs.llvmPackages_21.clang;
+      tools = [
+        blood
+        clang
+        pkgs.gitMinimal
+        pkgs.dbus
+        (pkgs.python3.withPackages (p: [ p.dbus-fast ]))
+      ];
+      deps = pkgs.stdenvNoCC.mkDerivation {
+        name = "blood-dbus-deps-${builtins.substring 0 12 (builtins.hashFile "sha256" ./package.lock)}";
+        src = self;
+        nativeBuildInputs = [
+          blood
+          pkgs.gitMinimal
+          pkgs.cacert
+        ];
+        outputHashMode = "recursive";
+        outputHash = "sha256-e/tGv/gZuEzaDDCIVkoOV6143zK7NbzqYhyN7kmiJg4=";
+        dontFixup = true;
+        buildPhase = ''
+          export HOME=$TMPDIR BLOOD_TOOLCHAIN=local BLOOD_PKG_CACHE=$TMPDIR/packages
+          blood pkg fetch
+        '';
+        installPhase = ''
+          rm -r "$BLOOD_PKG_CACHE/git"
+          cp -r "$BLOOD_PKG_CACHE" "$out"
+        '';
+      };
+      env = {
+        BLOOD_TOOLCHAIN = "local";
+        BLOOD_CC = "${clang}/bin/clang";
+      };
+    in
+    {
+      packages.x86_64-linux.blood = blood;
+      checks.x86_64-linux.private =
+        pkgs.runCommand "blood-dbus-check"
+          (
+            env
+            // {
+              nativeBuildInputs = tools;
+            }
+          )
+          ''
+                export HOME=$TMPDIR BLOOD_PKG_CACHE=$TMPDIR/packages BLOOD_OFFLINE=1
+                cp -r --no-preserve=mode ${deps} "$BLOOD_PKG_CACHE"
+                cp -r ${self} source
+              chmod -R u+w source
+                cd source
+            patchShebangs scripts
+                scripts/check
+                touch "$out"
+          '';
+      devShells.x86_64-linux.default = pkgs.mkShell (
+        env
+        // {
+          packages = tools ++ [
+            pkgs.nixfmt
+            pkgs.ruff
+          ];
+        }
+      );
+    };
+}
