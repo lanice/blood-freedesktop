@@ -12,15 +12,16 @@
           url = "https://github.com/anomalyco/blood/releases/download/v0.0.27/blood-0.0.27-linux-x86_64.tar.gz";
           hash = "sha256-z47YQkt6a/KEJcNGS6n01MAFvQo8QkoU32Euzg4oh4o=";
         };
-        sourceRoot = ".";
         nativeBuildInputs = [ pkgs.autoPatchelfHook ];
+        # The archive has no top directory. Unpacked in the build directory, it would mix
+        # with stdenv's env-vars, which refers to the whole build environment.
+        dontUnpack = true;
         dontBuild = true;
         dontStrip = true;
         installPhase = ''
           runHook preInstall
-          root=$(dirname "$(find . -name std-store -type d)")
-          mkdir -p $out/bin $out/lib
-          cp -r "$root" $out/lib/blood
+          mkdir -p $out/bin $out/lib/blood
+          tar -xzf $src -C $out/lib/blood
           ln -s $out/lib/blood/blood $out/bin/blood
           runHook postInstall
         '';
