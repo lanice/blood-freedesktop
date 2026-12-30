@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.2
+
+The Nix development shell no longer pulls in the compiler's whole build
+environment. No API or behavior changes.
+
 ## 0.1.1
 
 Build and test with Blood 0.0.27. No API or behavior changes.

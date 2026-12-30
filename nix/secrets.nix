@@ -1,7 +1,7 @@
 { stdenv, openssl }:
 stdenv.mkDerivation {
   pname = "blood-secrets";
-  version = "0.1.1";
+  version = "0.1.2";
   src = ../secrets/crypto.c;
   dontUnpack = true;
   propagatedBuildInputs = [ openssl ];
