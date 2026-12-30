@@ -1,8 +1,8 @@
 # Changelog
 
-## 0.1.0 — unreleased
+## 0.1.0
 
-First release candidate for Blood 0.0.26 on x86_64 Linux (MIT).
+Initial version for Blood 0.0.26 on x86_64 Linux (MIT).
 
 - `freedesktop.portal` selects one local file or directory with MIME or glob filters. It distinguishes dismissal from an unavailable chooser so applications can decide when to fall back.
 - `freedesktop.secrets` searches by attributes, stores and replaces binary values, retrieves owned bytes and verifies removal. It requires OpenSSL 3 and rejects plaintext sessions.

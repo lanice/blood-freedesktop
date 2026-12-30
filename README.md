@@ -7,7 +7,7 @@ Two synchronous [Blood](https://github.com/anomalyco/blood) clients for Linux de
 
 Both use `freedesktop.session` for cancellable calls on the local D-Bus session bus. Run them off the UI thread. Neither client requires GTK, libsecret or command-line D-Bus tools.
 
-**Release status:** v0.1.0 is a candidate, not yet published. The GitHub commands below are for **after** the tag is available. See the [changelog](CHANGELOG.md) and [release checks](RELEASING.md).
+Installation targets **v0.1.0**. The GitHub commands below require the published tag. See the [changelog](CHANGELOG.md) and [release checks](RELEASING.md).
 
 ## Requirements
 
@@ -16,7 +16,7 @@ Both use `freedesktop.session` for cancellable calls on the local D-Bus session 
 
 ## Build a standalone application
 
-Blood fetches sources, not native libraries. Build the native archives and fetch the Blood packages from **the same commit**. After publication, start with:
+Blood fetches sources, not native libraries. Build the native archives and fetch the Blood packages from **the same commit**. Once the tag is available, start with:
 
 ```sh
 git clone --branch v0.1.0 https://github.com/lanice/blood-freedesktop.git
