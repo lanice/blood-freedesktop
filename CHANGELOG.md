@@ -2,9 +2,11 @@
 
 ## 0.1.0 — unreleased
 
-- `freedesktop.portal`: choose one local file or directory with a title, parent and MIME or glob filters. Subscribe before opening, handle alternate request paths, and distinguish safe preflight failure from dismissal or ambiguous completion.
-- `freedesktop.secrets`: search by attributes, unlock, store or replace in the default collection, retrieve owned bytes and verify removal. Transfers use OpenSSL 3 and reject plaintext sessions.
-- `freedesktop.session`: local Linux session bus settings and bounded per-operation connections using the pinned upstream `dbus` engine. Both clients support caller cancellation and owner changes terminate in-flight operations.
-- Separate examples, minimal Nix consumer shells, independent service fixtures and isolated GTK portal and GNOME Keyring checks. See the [GNOME unlock cancellation limitation](THIRD_PARTY.md#prompt-cancellation).
+First release candidate for Blood 0.0.26 on x86_64 Linux (MIT).
 
-This is the first candidate. The early development name `blood-dbus` was retired before publication. The upstream `dbus` and `dbus.io` packages have not been renamed or republished.
+- `freedesktop.portal` selects one local file or directory with MIME or glob filters. It distinguishes dismissal from an unavailable chooser so applications can decide when to fall back.
+- `freedesktop.secrets` searches by attributes, stores and replaces binary values, retrieves owned bytes and verifies removal. It requires OpenSSL 3 and rejects plaintext sessions.
+- `freedesktop.session` gives each operation a private connection to the local session bus, a deadline and caller cancellation. In-flight calls stop if the service owner changes.
+- Includes standalone examples, separate Nix shells and isolated interoperability tests with the GTK portal and GNOME Keyring.
+
+**Known limitation:** GNOME Keyring 50.0 can leave an unlock prompt open after cancellation. Dismiss it before retrying.
