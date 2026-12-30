@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.1
+
+Build and test with Blood 0.0.27. No API or behavior changes.
+
 ## 0.1.0
 
 Initial version for Blood 0.0.26 on x86_64 Linux (MIT).

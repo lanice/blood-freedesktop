@@ -2,7 +2,7 @@
 
 ## Requirements
 
-- **Build:** x86_64 Linux, Blood 0.0.26, Git and Clang (tested with 21.1.8 on NixOS). The packages pin the `dbus` engine from dbus.blood 0.1.0. Only secrets needs OpenSSL 3 (tested with 3.5.8).
+- **Build:** x86_64 Linux, Blood 0.0.27, Git and Clang (tested with 21.1.8 on NixOS). The packages pin the `dbus` engine from dbus.blood 0.1.0. Only secrets needs OpenSSL 3 (tested with 3.5.8).
 - **Runtime:** a local session bus and the relevant service. Tested with dbus-daemon 1.16.2, xdg-desktop-portal 1.22.1 with the GTK backend 1.15.3 and GNOME Keyring 50.0. Directory selection requires FileChooser v3 or later. Secret transfers require an encrypted session and a trusted bus and provider; there is no plaintext fallback. Other providers and backends are unverified.
 
 ## Install with Nix
@@ -10,7 +10,7 @@
 Blood fetches package sources, not native libraries. Use the same version for both. For the keyring or both clients, run this from your application directory:
 
 ```sh
-nix develop github:lanice/blood-freedesktop/v0.1.0#secrets  # keyring or both clients
+nix develop github:lanice/blood-freedesktop/v0.1.1#secrets  # keyring or both clients
 ```
 
 For the file chooser alone, use `#portal` instead of `#secrets`. Continue with [Add the packages](#add-the-packages).
@@ -20,7 +20,7 @@ For the file chooser alone, use `#portal` instead of `#secrets`. Continue with [
 Check out the native sources:
 
 ```sh
-git clone --branch v0.1.0 https://github.com/lanice/blood-freedesktop.git
+git clone --branch v0.1.1 https://github.com/lanice/blood-freedesktop.git
 cd blood-freedesktop
 ```
 
@@ -48,7 +48,7 @@ The package manifests request `-lblood_session` and, for secrets, `-lblood_secre
 In your application directory, add the shared session package once:
 
 ```sh
-blood pkg add github:lanice/blood-freedesktop@v0.1.0 \
+blood pkg add github:lanice/blood-freedesktop@v0.1.1 \
   --name freedesktop.session --path session --caps Clock,Env --allow-ffi
 ```
 
@@ -56,11 +56,11 @@ Run the command for each client you need:
 
 ```sh
 # Keyring
-blood pkg add github:lanice/blood-freedesktop@v0.1.0 \
+blood pkg add github:lanice/blood-freedesktop@v0.1.1 \
   --name freedesktop.secrets --path secrets --caps Clock,Env --allow-ffi
 
 # File chooser
-blood pkg add github:lanice/blood-freedesktop@v0.1.0 \
+blood pkg add github:lanice/blood-freedesktop@v0.1.1 \
   --name freedesktop.portal --path portal --caps Clock,Env,Random --allow-ffi
 ```
 

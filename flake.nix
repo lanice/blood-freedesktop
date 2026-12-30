@@ -7,10 +7,10 @@
       pkgs = nixpkgs.legacyPackages.x86_64-linux;
       blood = pkgs.stdenv.mkDerivation {
         pname = "blood";
-        version = "0.0.26";
+        version = "0.0.27";
         src = pkgs.fetchurl {
-          url = "https://github.com/anomalyco/blood/releases/download/v0.0.26/blood-0.0.26-linux-x86_64.tar.gz";
-          hash = "sha256-SNhVlUCDERKuNdVpnbmQ7sUXZWbu6OOsKVBf005iweY=";
+          url = "https://github.com/anomalyco/blood/releases/download/v0.0.27/blood-0.0.27-linux-x86_64.tar.gz";
+          hash = "sha256-z47YQkt6a/KEJcNGS6n01MAFvQo8QkoU32Euzg4oh4o=";
         };
         sourceRoot = ".";
         nativeBuildInputs = [ pkgs.autoPatchelfHook ];

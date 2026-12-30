@@ -5,7 +5,7 @@
 [blood-freedesktop](LICENSE) is MIT licensed. This source tree does not bundle the following dependencies. If you distribute an application, check what the build includes:
 
 - [dbus.blood v0.1.0](https://github.com/rvben/dbus.blood/tree/3cdae9c1bce764a030183026bdbfbc0dddd2ff38), copyright 2026 Ruben J. Jongejan. Keep its [MIT notice](LICENSE.dbus.blood) alongside [ours](LICENSE) when distributing binaries containing the D-Bus engine.
-- [Blood 0.0.26](https://github.com/anomalyco/blood/releases/tag/v0.0.26), copyright 2026 Anomaly (MIT). For the runtime, standard library or toolchain you ship, retain applicable notices from the release archive's `LICENSE`, `THIRD-PARTY-NOTICES.md` and `UNICODE-LICENSE.txt`.
+- [Blood 0.0.27](https://github.com/anomalyco/blood/releases/tag/v0.0.27), copyright 2026 Anomaly (MIT). For the runtime, standard library or toolchain you ship, retain applicable notices from the release archive's `LICENSE`, `THIRD-PARTY-NOTICES.md` and `UNICODE-LICENSE.txt`.
 - Only the secrets client links OpenSSL 3 (`libcrypto`). If bundling OpenSSL, include its [Apache-2.0 license](https://github.com/openssl/openssl/blob/openssl-3.5.8/LICENSE.txt) and applicable notices, and mark any changes.
 
 ## Protocols and design

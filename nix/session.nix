@@ -1,7 +1,7 @@
 { stdenv }:
 stdenv.mkDerivation {
   pname = "blood-session";
-  version = "0.1.0";
+  version = "0.1.1";
   src = ../session/socket.c;
   dontUnpack = true;
   buildPhase = ''
