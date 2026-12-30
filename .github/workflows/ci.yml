@@ -1,0 +1,30 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Linux x86_64
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # The consumer test fetches this commit from a local Git repository.
+          fetch-depth: 0
+      - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
+      - name: Check the locked flake
+        run: nix flake check --no-update-lock-file -L
+      - name: Install in a fresh Blood project
+        run: nix develop --no-update-lock-file -c scripts/consumer
+      - name: Verify tracked files are unchanged
+        run: git diff --exit-code HEAD
