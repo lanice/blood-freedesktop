@@ -48,18 +48,20 @@ The package manifests request `-lblood_session` and, for secrets, `-lblood_secre
 In your application directory, add the shared session package once:
 
 ```sh
-repo=https://github.com/lanice/blood-freedesktop.git
-blood pkg add "$repo" --tag v0.1.0 --name freedesktop.session --path session --caps Clock,Env --allow-ffi
+blood pkg add github:lanice/blood-freedesktop@v0.1.0 \
+  --name freedesktop.session --path session --caps Clock,Env --allow-ffi
 ```
 
 Run the command for each client you need:
 
 ```sh
 # Keyring
-blood pkg add "$repo" --tag v0.1.0 --name freedesktop.secrets --path secrets --caps Clock,Env --allow-ffi
+blood pkg add github:lanice/blood-freedesktop@v0.1.0 \
+  --name freedesktop.secrets --path secrets --caps Clock,Env --allow-ffi
 
 # File chooser
-blood pkg add "$repo" --tag v0.1.0 --name freedesktop.portal --path portal --caps Clock,Env,Random --allow-ffi
+blood pkg add github:lanice/blood-freedesktop@v0.1.0 \
+  --name freedesktop.portal --path portal --caps Clock,Env,Random --allow-ffi
 ```
 
 Run `blood pkg lock` and `blood check`. Commit `package.blood` and `package.lock` together.

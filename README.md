@@ -14,11 +14,10 @@ on Linux. Both clients talk to the local D-Bus session bus without linking GTK o
 From a Blood 0.0.26 project on x86_64 Linux:
 
 ```sh
-repo=https://github.com/lanice/blood-freedesktop.git
-blood pkg add "$repo" --tag v0.1.0 --name freedesktop.session \
-  --path session --caps Clock,Env --allow-ffi
-blood pkg add "$repo" --tag v0.1.0 --name freedesktop.portal \
-  --path portal --caps Clock,Env,Random --allow-ffi
+blood pkg add github:lanice/blood-freedesktop@v0.1.0 \
+  --name freedesktop.session --path session --caps Clock,Env --allow-ffi
+blood pkg add github:lanice/blood-freedesktop@v0.1.0 \
+  --name freedesktop.portal --path portal --caps Clock,Env,Random --allow-ffi
 blood pkg lock
 ```
 
@@ -26,8 +25,8 @@ This installs the file chooser. For the **keyring**, keep `freedesktop.session` 
 add the following command before `blood pkg lock`, alongside or instead of `freedesktop.portal`:
 
 ```sh
-blood pkg add "$repo" --tag v0.1.0 --name freedesktop.secrets \
-  --path secrets --caps Clock,Env --allow-ffi
+blood pkg add github:lanice/blood-freedesktop@v0.1.0 \
+  --name freedesktop.secrets --path secrets --caps Clock,Env --allow-ffi
 ```
 
 Both clients need a native session library. The keyring also needs a crypto library.
