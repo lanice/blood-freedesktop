@@ -1,16 +1,18 @@
 # blood-freedesktop
 
-Open a Linux desktop file chooser or use the system keyring from [Blood](https://github.com/anomalyco/blood), without linking GTK or libsecret.
+Open the desktop file chooser or use the system keyring from [Blood](https://github.com/anomalyco/blood)
+on Linux. Both clients talk to the local D-Bus session bus without linking GTK or libsecret.
 
-| Package | What it does | Example |
-| --- | --- | --- |
-| `freedesktop.portal` | Choose a local file or directory through XDG Desktop Portal. | [Choose a folder](examples/choose/main.blood) |
-| `freedesktop.secrets` | Store, look up and delete binary values through Secret Service. | [Keyring round trip](examples/secret/main.blood) |
-| `freedesktop.session` | Manage D-Bus connections, timeouts and cancellation. | [Worker setup](docs/guide.md#cancellation-shutdown-and-troubleshooting) |
+| Package | What it does |
+| --- | --- |
+| `freedesktop.portal` | Choose a local file or directory, with optional MIME and filename filters. |
+| `freedesktop.secrets` | Search, store, read and remove binary values through Secret Service. |
+| `freedesktop.session` | Give each operation a private connection, a deadline and cancellation. |
 
-## Install the file chooser
+## Install
 
-From your project on x86_64 Linux, use the Nix shell for Blood 0.0.26 and the native library:
+For the file chooser, run these commands in your application directory.
+The Nix shell provides Blood 0.0.26 and the matching native library on x86_64 Linux.
 
 ```sh
 nix develop github:lanice/blood-freedesktop/v0.1.0#portal
@@ -22,10 +24,64 @@ blood pkg add "$repo" --tag v0.1.0 --name freedesktop.portal \
 blood pkg lock
 ```
 
-For the [keyring or both clients](docs/guide.md#install-with-nix), use the `#secrets` shell. Only the keyring needs OpenSSL 3.
+For the **keyring**, use the `#secrets` shell instead. Keep the session package
+and run this before `blood pkg lock`, alongside or instead of the portal command:
 
-Both clients are synchronous. Run calls off the UI thread.
+```sh
+blood pkg add "$repo" --tag v0.1.0 --name freedesktop.secrets \
+  --path secrets --caps Clock,Env --allow-ffi
+```
 
-[Building without Nix](docs/guide.md#without-nix) · [File chooser](docs/guide.md#choose-a-file-or-directory) · [Keyring](docs/guide.md#store-read-and-remove-an-item) · [Tests](docs/testing.md)
+## Choose a folder
+
+This [command-line example](examples/choose/) prints the selected path. Omit `directory: true` to choose a file.
+
+```blood
+namespace choose
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, freedesktop.session.Socket } {
+        let session = freedesktop.session.Options.current()
+        let options = freedesktop.portal.Options { title: "Open a folder", directory: true }
+        match freedesktop.portal.open(session, options, { => false }) {
+            .Ok(path) => { std.sys.Stdio.eprintln(path); 0 }
+            .Err(.Dismissed) | .Err(.Ended) => 2
+            .Err(_) => 1
+        }
+    }
+}
+```
+
+In a GUI, run the call on a worker. Replace `{ => false }` with a check of your
+cancellation flag. Only `Unavailable` guarantees that no dialog was requested.
+
+## Check for a saved account
+
+`search` counts matching items without reading their values or prompting for an unlock.
+This helper runs inside the same `provide` block as the chooser. Query attributes
+are visible metadata, so never put a secret in them.
+
+```blood
+pub fn has_account(session: freedesktop.session.Options) -> bool
+    needs { freedesktop.session.Socket, std.sys.Clock }
+    fails { freedesktop.secrets.Error } {
+    let query = freedesktop.secrets.Query {
+        attributes: [.{ name: "application", value: "example" },
+                     .{ name: "account", value: "work" }]
+    }
+    let found = freedesktop.secrets.search(session, query, { => false })?
+    found.unlocked + found.locked > 0
+}
+```
+
+## Requirements and limits
+
+- A local session bus and the relevant desktop service. Directory selection requires FileChooser v3 or later.
+- Only the keyring needs OpenSSL 3. Secret transfers require an encrypted session, with no plaintext fallback.
+- GNOME Keyring can leave an unlock prompt open after cancellation. [Dismiss it before retrying](THIRD_PARTY.md#prompt-cancellation).
+
+## Documentation
+
+[Building without Nix](docs/guide.md#without-nix) · [File filters](docs/guide.md#choose-a-file-or-directory) · [Keyring example](examples/secret/main.blood) · [Cancellation](docs/guide.md#cancellation-shutdown-and-troubleshooting) · [Tests](docs/testing.md)
 
 [Changelog](CHANGELOG.md) · [MIT license](LICENSE) · [Third-party notices](THIRD_PARTY.md)
