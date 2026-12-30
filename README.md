@@ -1,31 +1,71 @@
 # blood-freedesktop
 
-Two synchronous Blood clients for Linux desktop applications. `freedesktop.portal` selects one local file or directory. `freedesktop.secrets` stores, finds and removes items in the user's Secret Service. Use either or both with `freedesktop.session` for connection settings. No toolkit, command-line D-Bus utilities or application framework are required by either client.
+Two synchronous [Blood](https://github.com/anomalyco/blood) clients for Linux desktop applications:
 
-**Unpublished v0.1.0 candidate.** No project license has been selected. See [third-party notices](THIRD_PARTY.md) and the [owner's release checklist](RELEASING.md) before distributing anything.
+- [`freedesktop.portal`](#choose-a-file-or-directory) opens the desktop file chooser and returns one local file or directory.
+- [`freedesktop.secrets`](#store-read-and-remove-an-item) searches, stores, retrieves and removes binary values through Secret Service.
+
+Both use `freedesktop.session` for cancellable calls on the local D-Bus session bus. Run them off the UI thread. Neither client requires GTK, libsecret or command-line D-Bus tools.
+
+**Release status:** v0.1.0 is a candidate, not yet published. The GitHub commands below are for **after** the tag is available. See the [changelog](CHANGELOG.md) and [release checks](RELEASING.md).
+
+## Requirements
+
+- **Build:** x86_64 Linux, Blood 0.0.26, Git and Clang (tested with 21.1.8 on NixOS). The packages pin the `dbus` engine from dbus.blood 0.1.0. Only secrets needs OpenSSL 3 (tested with 3.5.8).
+- **Runtime:** a local session bus and the relevant service. Tested with dbus-daemon 1.16.2, xdg-desktop-portal 1.22.1 with the GTK backend 1.15.3 and GNOME Keyring 50.0. Directory selection requires FileChooser v3 or later. Secret transfers require an encrypted session and a trusted bus and provider; there is no plaintext fallback. Other providers and backends are unverified.
 
 ## Build a standalone application
 
-Tested on x86_64 Linux (NixOS), Blood 0.0.26, Clang 21, dbus.blood 0.1.0, dbus-daemon 1.16.2, the GTK portal backend and GNOME Keyring 50.0. Only the secrets client needs OpenSSL 3 (tested with 3.5.8). The flake pins the toolchain and builds the native archives. Fetching the pinned upstream Git dependency requires network access the first time.
-
-Start at the root of a **clean, trusted local clone**. Choose one shell:
+Blood fetches sources, not native libraries. Build the native archives and fetch the Blood packages from **the same commit**. After publication, start with:
 
 ```sh
-nix develop .#portal    # chooser only
-# OR: nix develop .#secrets    # keyring, or both clients
+git clone --branch v0.1.0 https://github.com/lanice/blood-freedesktop.git
+cd blood-freedesktop
 ```
 
-Inside that shell, still at the repository root, create a separate throwaway project. Set `client=secrets` for the keyring example. These commands build but do not open a chooser or contact a keyring.
+For a **local candidate**, skip the clone and start in a clean, trusted checkout. In [Add the packages](#add-the-packages), replace the `repo=...` line with `repo="file://$PWD"` and `export BLOOD_PKG_ALLOW_LOCAL=1` on separate lines. Never ship the local dependency.
+
+### With Nix
+
+Choose one shell at the checkout root. The [flake](flake.nix) supplies Blood, Clang, Git, the archives and the OpenSSL search path where needed. Skip the manual build and continue with [Add the packages](#add-the-packages) inside the shell.
+
+```sh
+nix develop .#portal       # chooser only
+# OR: nix develop .#secrets  # keyring or both clients
+```
+
+### Without Nix
+
+Install the build requirements above, `ar` and Linux C development headers. For secrets also install OpenSSL 3 development headers and libraries (e.g. `libssl-dev` on Debian). From the checkout root, build into a fresh directory and keep `LIBRARY_PATH` set for `blood build`:
+
+```sh
+set -eu
+native=$(mktemp -d)
+clang -std=c17 -O2 -fPIC -c session/socket.c -o "$native/socket.o"
+ar rcs "$native/libblood_session.a" "$native/socket.o"
+export LIBRARY_PATH="$native${LIBRARY_PATH:+:$LIBRARY_PATH}"
+```
+
+Only for secrets, in the same shell:
+
+```sh
+clang -std=c17 -O2 -fPIC -c secrets/crypto.c -o "$native/crypto.o"
+ar rcs "$native/libblood_secrets.a" "$native/crypto.o"
+```
+
+The package manifests request `-lblood_session` and, for secrets, `-lblood_secrets -lcrypto`. The runtime loader must also find `libcrypto.so.3` for secrets. Portal alone does not need OpenSSL.
+
+### Add the packages
+
+In the same shell at the checkout root, set `client=portal` or `client=secrets`. This creates a temporary application and **builds only**. The first fetch needs Git access to both repositories.
 
 ```sh
 set -eu
 client=portal
-lib=$PWD
+repo=https://github.com/lanice/blood-freedesktop.git
 rev=$(git rev-parse --verify HEAD)
-work=$(mktemp -d)
-mkdir "$work/app"
-cd "$work/app"
-export BLOOD_PKG_ALLOW_LOCAL=1 BLOOD_PKG_CACHE="$work/cache"
+lib=$PWD
+cd "$(mktemp -d)"
 case "$client" in
   portal)
     cp "$lib/examples/choose/main.blood" .
@@ -37,20 +77,21 @@ case "$client" in
     entry=example.main ;;
   *) exit 2 ;;
 esac
-blood pkg add "file://$lib" --rev "$rev" --name freedesktop.session --path session --caps Clock,Env --allow-ffi
+blood pkg add "$repo" --rev "$rev" --name freedesktop.session --path session --caps Clock,Env --allow-ffi
 if [ "$client" = portal ]; then
-  blood pkg add "file://$lib" --rev "$rev" --name freedesktop.portal --path portal --caps Clock,Env,Random --allow-ffi
+  blood pkg add "$repo" --rev "$rev" --name freedesktop.portal --path portal --caps Clock,Env,Random --allow-ffi
 else
-  blood pkg add "file://$lib" --rev "$rev" --name freedesktop.secrets --path secrets --caps Clock,Env --allow-ffi
+  blood pkg add "$repo" --rev "$rev" --name freedesktop.secrets --path secrets --caps Clock,Env --allow-ffi
 fi
 blood pkg lock
 blood check
 blood build "$entry" --release -o demo
 ```
 
-For an existing project, run the session command once and add the desired client commands. For both, use the secrets shell and include `.Random` in the application. `.Stdio` is for example diagnostics. Grant FFI on **each** direct edge, including portal because it uses the session binding. No `.Net` or extra grant for `dbus` is needed. Use one URL and revision for the entire `freedesktop` namespace. Do not ship a `file://` dependency. After publication replace it with the approved HTTPS Git URL and pin the full commit in the manifest and lock file.
+For an existing application, run the session `blood pkg add` once and the command for each client you need. Use the same HTTPS URL and full commit ID for all three. Run `blood pkg lock` and commit `package.blood` and `package.lock`.
 
-Blood fetches package sources, not the native libraries. Outside these shells put `libblood_session.a` ([build](nix/session.nix)) on the linker path, and for secrets also `libblood_secrets.a` ([build](nix/secrets.nix)) and `libcrypto.so.3`. Use the same revision for native and Blood sources. On NixOS set the runtime search path for OpenSSL as in [flake.nix](flake.nix). A portal-only executable does not need libcrypto, GTK or libsecret.
+- Grant `.Clock` and `.Env` to the application and each package. Add `.Random` to the application and portal if using the chooser. `.Stdio` is for the example diagnostics only.
+- Allow FFI on **each** direct dependency, including portal because it uses the session binding. No `.Net` or separate grant for `dbus` is needed. `dbus.io` is only used in tests here.
 
 ## Choose a file or directory
 
@@ -67,13 +108,13 @@ match freedesktop.portal.open(session, options, { => false }) {
 }
 ```
 
-`parent` defaults to `""`. Supply a portal identifier such as `x11:1a2b` or `wayland:` followed by an exported handle you keep alive. Directories need FileChooser v3 or later. Filters guide the picker; validate the file before reading it. A successful result owns one absolute UTF-8 path. `local_path` decodes local `file:` URIs once, preserves `+` and whitespace, and rejects remote authorities other than `localhost`, encoded separators, NULs, queries and fragments. It does not check existence or permissions.
+`parent` defaults to `""`. Supply a portal identifier such as `x11:1a2b` or `wayland:` followed by an exported handle you keep alive. Filters guide the picker; validate the file before reading it. A successful result owns one absolute UTF-8 path. `local_path` decodes local `file:` URIs once, preserves `+` and whitespace, and rejects remote authorities other than `localhost`, encoded separators, NULs, queries and fragments. It does not check existence or permissions.
 
 Only `Unavailable` guarantees no `OpenFile` was issued. A toolkit fallback is safe there if the job is still wanted. Do not open another dialog on `Dismissed`, `Ended`, `Cancelled`, `Timeout`, `Lost`, `Invalid`, `UnsupportedUri` or `Failed`.
 
 ## Store, read and remove an item
 
-The [complete keyring example](examples/secret/main.blood) requires a disposable test session. It provides `std.sys.Host`, `freedesktop.session.Socket` and `freedesktop.secrets.Crypto`. Inside its `round_trip` function:
+The [complete keyring example](examples/secret/main.blood) refuses to run outside the disposable test setup. It writes and deletes synthetic data. It provides `std.sys.Host`, `freedesktop.session.Socket` and `freedesktop.secrets.Crypto`. Inside its `round_trip` function:
 
 ```blood
 let query = freedesktop.secrets.Query {
@@ -100,8 +141,12 @@ if !same { fail .Failed }
 1. Capture `freedesktop.session.Options.current()` before starting a worker. It uses `DBUS_SESSION_BUS_ADDRESS`, or the runtime directory's `bus` socket if unset. Only local Unix sockets are supported; no autolaunch, system bus or descriptor passing. Check the session address and service availability if you get `Unavailable`.
 2. Run the call off the UI thread. Each call owns a fresh connection, pins the service owner and shares one deadline across its waits (`timeout_ms` defaults to 120000). The callback in the examples never cancels. Replace it with a cheap read of a thread-safe flag. Socket waits poll at most 20 ms at a time, not a real-time scheduling guarantee. The client limits incoming data to 1 MiB and queues at most 16 signals during calls.
 3. To stop, set the flag and keep it set until the call returns. Discard late results, clear any returned bytes, then join the worker or reset the flag for a new job. Cleanup is best effort. Cancellation, service loss and timeouts cannot undo a write or deletion. Check state before deciding to retry; never switch providers automatically.
-4. GNOME Keyring can leave an unlock dialog visible after the caller cancels. Dismiss that dialog before retrying. The client closes its dedicated connection instead of sending `Dismiss` for GNOME unlocks; see [why](THIRD_PARTY.md#prompt-cancellation). Other providers and desktop backends may behave differently and have not been qualified.
+4. GNOME Keyring can leave an unlock dialog visible after the caller cancels. Dismiss that dialog before retrying. The client closes its dedicated connection instead of sending `Dismiss` for GNOME unlocks; see [why](THIRD_PARTY.md#prompt-cancellation).
 
 ## Verify without a desktop account
 
 From the repository root, `nix flake check -L` runs style checks, Blood checks, lint, unit tests, release builds and isolated interoperability tests. `nix develop -c scripts/consumer` separately creates three fresh Git consumers of **committed HEAD**, checks grants, rebuilds offline and runs the clients. See [release checks](RELEASING.md) for details. Do not run the fixture drivers directly against a graphical login.
+
+## License
+
+[MIT](LICENSE) · Copyright (c) 2026 Leander Neiss. See [third-party notices](THIRD_PARTY.md#licenses-and-redistribution) when distributing an application.
