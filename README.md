@@ -11,11 +11,9 @@ on Linux. Both clients talk to the local D-Bus session bus without linking GTK o
 
 ## Install
 
-For the file chooser, run these commands in your application directory.
-The Nix shell provides Blood 0.0.26 and the matching native library on x86_64 Linux.
+From a Blood 0.0.26 project on x86_64 Linux:
 
 ```sh
-nix develop github:lanice/blood-freedesktop/v0.1.0#portal
 repo=https://github.com/lanice/blood-freedesktop.git
 blood pkg add "$repo" --tag v0.1.0 --name freedesktop.session \
   --path session --caps Clock,Env --allow-ffi
@@ -24,13 +22,16 @@ blood pkg add "$repo" --tag v0.1.0 --name freedesktop.portal \
 blood pkg lock
 ```
 
-For the **keyring**, use the `#secrets` shell instead. Keep the session package
-and run this before `blood pkg lock`, alongside or instead of the portal command:
+This installs the file chooser. For the **keyring**, keep `freedesktop.session` and
+add the following command before `blood pkg lock`, alongside or instead of `freedesktop.portal`:
 
 ```sh
 blood pkg add "$repo" --tag v0.1.0 --name freedesktop.secrets \
   --path secrets --caps Clock,Env --allow-ffi
 ```
+
+Both clients need a native session library. The keyring also needs a crypto library.
+See the [native setup guide](docs/guide.md#requirements) for build instructions.
 
 ## Choose a folder
 
@@ -82,6 +83,6 @@ pub fn has_account(session: freedesktop.session.Options) -> bool
 
 ## Documentation
 
-[Building without Nix](docs/guide.md#without-nix) · [File filters](docs/guide.md#choose-a-file-or-directory) · [Keyring example](examples/secret/main.blood) · [Cancellation](docs/guide.md#cancellation-shutdown-and-troubleshooting) · [Tests](docs/testing.md)
+[Package setup](docs/guide.md#add-the-packages) · [File filters](docs/guide.md#choose-a-file-or-directory) · [Keyring example](examples/secret/main.blood) · [Cancellation](docs/guide.md#cancellation-shutdown-and-troubleshooting) · [Tests](docs/testing.md)
 
 [Changelog](CHANGELOG.md) · [MIT license](LICENSE) · [Third-party notices](THIRD_PARTY.md)
