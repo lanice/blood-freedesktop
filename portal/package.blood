@@ -1,6 +1,6 @@
 Package {
     name: "freedesktop.portal"
-    version: "0.1.3"
+    version: "0.1.4"
     caps: [.Clock, .Env, .Random]
     deps: [
         Dep { name: "freedesktop.session", caps: [.Clock, .Env], allow_ffi: true }

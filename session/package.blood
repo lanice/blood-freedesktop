@@ -1,7 +1,7 @@
 Package {
     name: "freedesktop.session"
-    version: "0.1.3"
-    ffi: Ffi { symbols: ["bds_*"], linux: Link { libs: ["blood_session"] } }
+    version: "0.1.4"
+    ffi: Ffi { symbols: ["bds_*"], links: [Link { target: "linux", libs: ["blood_session"] }] }
     caps: [.Clock, .Env]
     deps: [
         Dep { name: "dbus", source: .Git { url: "https://github.com/rvben/dbus.blood.git", rev: "3cdae9c1bce764a030183026bdbfbc0dddd2ff38", path: "dbus" }, caps: [] }
