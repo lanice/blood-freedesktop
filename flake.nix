@@ -7,10 +7,10 @@
       pkgs = nixpkgs.legacyPackages.x86_64-linux;
       blood = pkgs.stdenv.mkDerivation {
         pname = "blood";
-        version = "0.0.27";
+        version = "0.0.28";
         src = pkgs.fetchurl {
-          url = "https://github.com/anomalyco/blood/releases/download/v0.0.27/blood-0.0.27-linux-x86_64.tar.gz";
-          hash = "sha256-z47YQkt6a/KEJcNGS6n01MAFvQo8QkoU32Euzg4oh4o=";
+          url = "https://github.com/anomalyco/blood/releases/download/v0.0.28/blood-0.0.28-linux-x86_64.tar.gz";
+          hash = "sha256-ZyL0jsBAcBdZXAU5aCB3EyOFYHcQ8WV+N2aISmSDNls=";
         };
         nativeBuildInputs = [ pkgs.autoPatchelfHook ];
         # The archive has no top directory. Unpacked in the build directory, it would mix
