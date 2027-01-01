@@ -21,7 +21,7 @@ for mode in portal secrets both; do
     cat >package.blood <<'BLOOD'
 Package {
     name: "transport"
-    toolchain: "0.0.29"
+    toolchain: "0.0.30"
     caps: [.Clock, .Env, .Stdio]
 }
 BLOOD
