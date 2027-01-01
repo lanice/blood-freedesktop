@@ -11,12 +11,13 @@ git -C "$work/lib.git" symbolic-ref HEAD refs/heads/candidate
 git archive "$revision" scripts/private scripts/keyring scripts/locked tests examples | tar -x -C "$work"
 cd "$work"
 export GIT_TERMINAL_PROMPT=0 BLOOD_PKG_ALLOW_LOCAL=1
-for mode in portal secrets both; do
+for mode in portal secrets notify all; do
   mkdir "$mode"
   (
     cd "$mode"
     export HOME=$work/home-$mode XDG_CACHE_HOME=$work/cache-$mode BLOOD_PKG_CACHE=$work/fresh-$mode
     mkdir "$HOME"
+    uses() { [[ $mode == "$1" || $mode == all ]]; }
     cp ../tests/session/main.blood .
     cat >package.blood <<'BLOOD'
 Package {
@@ -25,22 +26,26 @@ Package {
     caps: [.Clock, .Env, .Stdio]
 }
 BLOOD
-    if [[ $mode != secrets ]]; then
+    if uses portal; then
       sed -i 's/\.Stdio]/.Stdio, .Random]/' package.blood
     fi
     add_package() {
       blood pkg add "file://$work/lib.git" --rev "$revision" --name "freedesktop.$1" --path "$1" --caps "$2" --allow-ffi
     }
     add_package session Clock,Env
-    if [[ $mode != secrets ]]; then
+    if uses portal; then
       add_package portal Clock,Env,Random
       cp ../tests/portal/main.blood portal.blood
       cp ../examples/choose/main.blood choose.blood
     fi
-    if [[ $mode != portal ]]; then
+    if uses secrets; then
       add_package secrets Clock,Env
       cp ../tests/keyring/main.blood keytest.blood
       cp ../examples/secret/main.blood secret.blood
+    fi
+    if uses notify; then
+      add_package notify Clock,Env
+      cp ../tests/notify/main.blood notifytest.blood
     fi
     blood pkg lock
     grep -Fq "$revision" package.lock
@@ -55,7 +60,7 @@ BLOOD
     blood lint
     blood build transport.main --release -o transport
     env -u LD_LIBRARY_PATH ../scripts/private python3 ../tests/transport.py "$PWD/transport"
-    if [[ $mode != secrets ]]; then
+    if uses portal; then
       blood build portaltest.main --release -o portal
       blood build choose.main --release -o choose
       env -u LD_LIBRARY_PATH ../scripts/private python3 ../tests/portal.py "$PWD/portal" "$PWD/choose"
@@ -63,7 +68,7 @@ BLOOD
       if grep -E "not found|libsecret|libgtk" links; then exit 1; fi
       if [[ $mode == portal ]] && grep -E 'libcrypto|freedesktop.secrets' links package.lock; then exit 1; fi
     fi
-    if [[ $mode != portal ]]; then
+    if uses secrets; then
       blood build keytest.main --release -o keytest
       blood build example.main --release -o example
       env -u LD_LIBRARY_PATH ../scripts/private python3 ../tests/keyring.py "$PWD/keytest"
@@ -73,9 +78,16 @@ BLOOD
       if grep -E 'not found|libsecret|libgtk' links; then exit 1; fi
       if [[ $mode == secrets ]] && grep -q freedesktop.portal package.lock; then exit 1; fi
     fi
+    if uses notify; then
+      blood build notifytest.main --release -o notify
+      env -u LD_LIBRARY_PATH ../scripts/private python3 ../tests/notify.py "$PWD/notify"
+      ldd ./notify >links
+      if grep -E "not found|libsecret|libgtk|libnotify" links; then exit 1; fi
+      if [[ $mode == notify ]] && grep -E 'libcrypto|freedesktop.(secrets|portal)' links package.lock; then exit 1; fi
+    fi
     cmp pinned package.lock
     cp package.blood granted
-    for dep in session portal secrets; do
+    for dep in session portal secrets notify; do
       if ! grep -q "freedesktop.$dep" granted; then continue; fi
       sed "/name: \"freedesktop.$dep\"/s/allow_ffi: true/allow_ffi: false/" granted >package.blood
       if blood check >diag 2>&1; then exit 1; fi

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.6
+
+New `freedesktop.notify` package. `send` shows one desktop notification with a
+summary, body, icon, urgency and desktop entry. It escapes the body only for
+servers that read it as markup, and reports a missing notification service as
+`Unavailable`. No changes to the other packages.
+
 ## 0.1.5
 
 Build and test with Blood 0.0.30. No API or behavior changes.

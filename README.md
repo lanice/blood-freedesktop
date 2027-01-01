@@ -1,12 +1,14 @@
 # blood-freedesktop
 
-Open the desktop file chooser or use the system keyring from [Blood](https://github.com/anomalyco/blood)
-on Linux. Both clients talk to the local D-Bus session bus without linking GTK or libsecret.
+Open the desktop file chooser, use the system keyring or send a notification from
+[Blood](https://github.com/anomalyco/blood) on Linux. The clients talk to the local D-Bus session
+bus without linking GTK, libsecret or libnotify.
 
 | Package | What it does |
 | --- | --- |
 | `freedesktop.portal` | Choose a local file or directory, with optional MIME and filename filters. |
 | `freedesktop.secrets` | Search, store, read and remove binary values through Secret Service. |
+| `freedesktop.notify` | Send one desktop notification with an icon and urgency. |
 | `freedesktop.session` | Give each operation a private connection, a deadline and cancellation. |
 
 ## Install
@@ -14,9 +16,9 @@ on Linux. Both clients talk to the local D-Bus session bus without linking GTK o
 From a Blood 0.0.30 project on x86_64 Linux:
 
 ```sh
-blood pkg add github:lanice/blood-freedesktop@v0.1.5 \
+blood pkg add github:lanice/blood-freedesktop@v0.1.6 \
   --name freedesktop.session --path session --caps Clock,Env --allow-ffi
-blood pkg add github:lanice/blood-freedesktop@v0.1.5 \
+blood pkg add github:lanice/blood-freedesktop@v0.1.6 \
   --name freedesktop.portal --path portal --caps Clock,Env,Random --allow-ffi
 blood pkg lock
 ```
@@ -25,11 +27,18 @@ This installs the file chooser. For the **keyring**, keep `freedesktop.session` 
 add the following command before `blood pkg lock`, alongside or instead of `freedesktop.portal`:
 
 ```sh
-blood pkg add github:lanice/blood-freedesktop@v0.1.5 \
+blood pkg add github:lanice/blood-freedesktop@v0.1.6 \
   --name freedesktop.secrets --path secrets --caps Clock,Env --allow-ffi
 ```
 
-Both clients need a native session library. The keyring also needs a crypto library.
+For **notifications**, do the same with:
+
+```sh
+blood pkg add github:lanice/blood-freedesktop@v0.1.6 \
+  --name freedesktop.notify --path notify --caps Clock,Env --allow-ffi
+```
+
+Every client needs a native session library. The keyring also needs a crypto library.
 See the [native setup guide](docs/guide.md#requirements) for build instructions.
 
 ## Choose a folder
@@ -74,6 +83,22 @@ pub fn has_account(session: freedesktop.session.Options) -> bool
 }
 ```
 
+## Send a notification
+
+Use `Unavailable` to fall back when no notification service is running.
+This also runs inside the `provide` block.
+
+```blood
+let session = freedesktop.session.Options { timeout_ms: 5000, ..freedesktop.session.Options.current() }
+let failure = freedesktop.notify.Notification {
+    summary: "Couldn't open a window", body: "No display was found.", icon: "dialog-error", urgency: .Critical }
+match freedesktop.notify.send(session, failure, { => false }) {
+    .Ok(_) => 0
+    .Err(.Unavailable) => 2
+    .Err(_) => 1
+}
+```
+
 ## Requirements and limits
 
 - A local session bus and the relevant desktop service. Directory selection requires FileChooser v3 or later.
@@ -82,6 +107,6 @@ pub fn has_account(session: freedesktop.session.Options) -> bool
 
 ## Documentation
 
-[Package setup](docs/guide.md#add-the-packages) · [File filters](docs/guide.md#choose-a-file-or-directory) · [Keyring example](examples/secret/main.blood) · [Cancellation](docs/guide.md#cancellation-shutdown-and-troubleshooting) · [Tests](docs/testing.md)
+[Package setup](docs/guide.md#add-the-packages) · [File filters](docs/guide.md#choose-a-file-or-directory) · [Keyring example](examples/secret/main.blood) · [Notifications](docs/guide.md#send-a-notification) · [Cancellation](docs/guide.md#cancellation-shutdown-and-troubleshooting) · [Tests](docs/testing.md)
 
 [Changelog](CHANGELOG.md) · [MIT license](LICENSE) · [Third-party notices](THIRD_PARTY.md)

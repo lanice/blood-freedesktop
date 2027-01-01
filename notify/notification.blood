@@ -1,0 +1,88 @@
+namespace freedesktop.notify
+
+// The service and its interface share one name.
+priv const SERVICE: str = "org.freedesktop.Notifications"
+priv const OBJECT: str = "/org/freedesktop/Notifications"
+
+@derive(Copy) pub enum Urgency { Low, Normal, Critical }
+
+pub struct Notification {
+    pub summary: str
+    /// Plain text. Characters that a server would read as markup are escaped for it.
+    pub body: str = ""
+    pub app_name: str = ""
+    /// An icon theme name or a `file:` URI.
+    pub icon: str = ""
+    pub urgency: Urgency = .Normal
+    /// The application's desktop file name without `.desktop`.
+    pub desktop_entry: str = ""
+}
+
+/// Only Unavailable guarantees that no Notify request was issued.
+@derive(Copy) pub enum Error { Unavailable, Cancelled, Timeout, Lost, Invalid, Failed }
+
+priv fn validate(n: Notification) fails { Error } {
+    if n.summary.is_empty() { fail .Invalid }
+    let bytes = 0u64
+    for text in [n.summary.clone(), n.body.clone(), n.app_name.clone(), n.icon.clone(), n.desktop_entry.clone()] {
+        bytes += text.len()
+        if bytes > 65536 || text.contains("\u{0}") { fail .Invalid }
+    }
+}
+
+priv fn markup(capabilities: Vec<dbus.Value>) -> bool fails { Error } {
+    if dbus.signature_of(capabilities) != "as" { fail .Invalid }
+    let .Array { items, .. } = capabilities[0] else { fail .Invalid }
+    for item in items {
+        if item is .Str("body-markup") { return true }
+    }
+    false
+}
+
+priv fn escape(text: str) -> str {
+    text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+}
+
+priv fn arguments(n: Notification, markup: bool) -> Vec<dbus.Value> {
+    let level = match n.urgency { .Low => 0u8, .Normal => 1u8, .Critical => 2u8 }
+    let hints: Vec<dbus.Named> = [dbus.option("urgency", .Byte(level))]
+    if !n.desktop_entry.is_empty() { hints.push(dbus.option("desktop-entry", .Str(n.desktop_entry.clone()))) }
+    let body = if markup { escape(n.body) } else { n.body.clone() }
+    // Replace no earlier notification, offer no actions and let the server choose the expiry.
+    [.Str(n.app_name.clone()), .Uint32(0), .Str(n.icon.clone()), .Str(n.summary.clone()), .Str(body),
+        dbus.Value.array("s", []), dbus.dictionary(hints), .Int32(-1)]
+}
+
+priv fn deliver(session: freedesktop.session.Options, n: Notification, cancelled: () -> bool)
+    needs { freedesktop.session.Socket, std.sys.Clock } fails { Error, freedesktop.session.Error } {
+    validate(n)?
+    let bus = freedesktop.session.Bus.open(session, SERVICE, cancelled)?
+    defer bus.close()
+    let capabilities = bus.call(OBJECT, SERVICE, "GetCapabilities", [], cancelled) catch {
+        freedesktop.session.Error.Refused(name) => {
+            if name == dbus.ERROR_UNKNOWN_OBJECT || name == dbus.ERROR_UNKNOWN_INTERFACE || name == dbus.ERROR_UNKNOWN_METHOD {
+                fail Error.Unavailable
+            }
+            fail Error.Failed
+        }
+        _ => ?
+    }
+    let args = arguments(n, markup(capabilities.body)?)
+    let reply = bus.call(OBJECT, SERVICE, "Notify", move args, cancelled)?
+    if dbus.signature_of(reply.body) != "u" { fail Error.Invalid }
+}
+
+/// Send one notification and wait until the server accepts it. Keep the callback
+/// cheap and leave it true once cancelled, until this call returns.
+pub fn send(session: freedesktop.session.Options, notification: Notification, cancelled: () -> bool)
+    -> Result<(), Error> needs { freedesktop.session.Socket, std.sys.Clock } {
+    try { deliver(session, notification, cancelled)?; .Ok(()) } catch {
+        freedesktop.session.Error.Unavailable => .Err(.Unavailable),
+        freedesktop.session.Error.Cancelled => .Err(.Cancelled),
+        freedesktop.session.Error.Timeout => .Err(.Timeout),
+        freedesktop.session.Error.Lost => .Err(.Lost),
+        freedesktop.session.Error.Invalid => .Err(.Invalid),
+        freedesktop.session.Error.Refused(_) => .Err(.Failed),
+        e => .Err(e)
+    }
+}

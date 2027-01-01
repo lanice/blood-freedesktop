@@ -1,0 +1,35 @@
+namespace notifytest
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, freedesktop.session.Socket } {
+        let session = freedesktop.session.Options.current()
+        let home = std.sys.Env.var("HOME") ?? ""
+        if !home.starts_with("/tmp/blood-bus.") || !session.address.starts_with("unix:path=$home/bus,guid=")
+            || session.address.contains(";") || std.sys.Env.var("XDG_RUNTIME_DIR") != .Some(home.clone()) { return 2 }
+        let mode = std.sys.Env.var("MODE") ?? ""
+        let n = freedesktop.notify.Notification { summary: "No window <☃> & co" }
+        if mode == "invalid" { n.body = "a\u{0}b" }
+        if mode != "defaults" && mode != "invalid" {
+            n.body = "a < b && \"c\" > 'd'\n<b>bold</b> &amp; ☃"
+            n.app_name = "Blood Test"
+            n.icon = "dialog-error"
+            n.urgency = .Critical
+            n.desktop_entry = "org.example.BloodTest"
+        }
+        session.timeout_ms = 750
+        let stop = std.sys.Clock.now() + 200000000
+        let result = freedesktop.notify.send(session, n, { =>
+            (mode == "cancel" || mode == "early") && std.sys.Clock.now() >= stop
+        })
+        let ok = match result {
+            .Ok(_) => mode == "literal" || mode == "markup" || mode == "defaults"
+            .Err(.Invalid) => mode == "invalid" || mode == "malformed" || mode == "empty" || mode == "capabilities-malformed"
+            .Err(.Failed) => mode == "refused" || mode == "capabilities-refused"
+            .Err(.Cancelled) => mode == "cancel" || mode == "early"
+            .Err(.Timeout) => mode == "timeout" || mode == "stalled"
+            .Err(.Lost) => mode == "lost"
+            .Err(.Unavailable) => mode == "absent" || mode == "unimplemented"
+        }
+        if ok { 0 } else { 1 }
+    }
+}

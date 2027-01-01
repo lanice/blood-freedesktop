@@ -1,0 +1,47 @@
+namespace freedesktop.notify
+
+test "empty summaries, NUL and oversized text fail before connecting" {
+    for bad in [
+        Notification { summary: "" },
+        Notification { summary: "a\u{0}b" },
+        Notification { summary: "Title", body: "a\u{0}b" },
+        Notification { summary: "Title", app_name: "a\u{0}b" },
+        Notification { summary: "Title", icon: "a\u{0}b" },
+        Notification { summary: "Title", desktop_entry: "a\u{0}b" },
+        Notification { summary: "Title", body: "x".repeat(65532) }
+    ] {
+        assert (try validate(bad)) is .Err(.Invalid)
+    }
+    assert (try validate(Notification { summary: "Title", body: "x".repeat(65531) })) is .Ok(_)
+}
+
+test "only the exact capability enables markup and other reply types are rejected" {
+    let none = dbus.Value.array("s", [])
+    let similar = dbus.Value.array("s", [.Str("body"), .Str("body-markup-extra")])
+    let exact = dbus.Value.array("s", [.Str("body"), .Str("body-markup")])
+    assert (try markup([none])) is .Ok(false)
+    assert (try markup([similar])) is .Ok(false)
+    assert (try markup([exact.clone()])) is .Ok(true)
+    assert (try markup([])) is .Err(.Invalid)
+    assert (try markup([.Str("body-markup")])) is .Err(.Invalid)
+    assert (try markup([exact.clone(), exact.clone()])) is .Err(.Invalid)
+}
+
+test "the body is escaped once and only for markup" {
+    let n = Notification { summary: "a < b", body: "<b>\"x\" & 'y'</b> &amp; ☃" }
+    assert arguments(n, false)[4] == .Str(n.body.clone())
+    assert arguments(n, true)[4] == .Str("&lt;b&gt;\"x\" &amp; 'y'&lt;/b&gt; &amp;amp; ☃")
+    assert arguments(n, true)[3] == .Str("a < b")
+}
+
+test "arguments match the Notify signature with and without a desktop entry" {
+    let n = Notification { summary: "Title" }
+    assert dbus.signature_of(arguments(n, false)) == "susssasa{sv}i"
+    assert arguments(n, false)[6].lookup("desktop-entry") is .None
+    n.desktop_entry = "org.example.App"
+    n.urgency = .Critical
+    let hints = arguments(n, false)
+    assert dbus.signature_of(hints) == "susssasa{sv}i"
+    assert hints[6].lookup("desktop-entry") is .Some(_)
+    assert hints[6].lookup("urgency") is .Some(_)
+}

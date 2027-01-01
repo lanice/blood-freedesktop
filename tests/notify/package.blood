@@ -1,0 +1,8 @@
+Package {
+    name: "notifytest"
+    caps: [.Clock, .Env]
+    deps: [
+        Dep { name: "freedesktop.session", caps: [.Clock, .Env], allow_ffi: true }
+        Dep { name: "freedesktop.notify", caps: [.Clock, .Env], allow_ffi: true }
+    ]
+}

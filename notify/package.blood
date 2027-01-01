@@ -1,0 +1,9 @@
+Package {
+    name: "freedesktop.notify"
+    version: "0.1.6"
+    caps: [.Clock, .Env]
+    deps: [
+        Dep { name: "freedesktop.session", caps: [.Clock, .Env], allow_ffi: true }
+        Dep { name: "dbus", source: .Git { url: "https://github.com/rvben/dbus.blood.git", rev: "3cdae9c1bce764a030183026bdbfbc0dddd2ff38", path: "dbus" }, caps: [] }
+    ]
+}

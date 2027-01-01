@@ -3,24 +3,24 @@
 ## Requirements
 
 - **Build:** x86_64 Linux, Blood 0.0.30, Git and Clang (tested with 21.1.8 on NixOS). The packages pin the `dbus` engine from dbus.blood 0.1.0. Only secrets needs OpenSSL 3 (tested with 3.5.8).
-- **Runtime:** a local session bus and the relevant service. Tested with dbus-daemon 1.16.2, xdg-desktop-portal 1.22.1 with the GTK backend 1.15.3 and GNOME Keyring 50.0. Directory selection requires FileChooser v3 or later. Secret transfers require an encrypted session and a trusted bus and provider; there is no plaintext fallback. Other providers and backends are unverified.
+- **Runtime:** a local session bus and the relevant service. Tested with dbus-daemon 1.16.2, xdg-desktop-portal 1.22.1 with the GTK backend 1.15.3 and GNOME Keyring 50.0. Notifications are tested against a simulated server and were checked by hand with dunst 1.13.2. Directory selection requires FileChooser v3 or later. Secret transfers require an encrypted session and a trusted bus and provider; there is no plaintext fallback. Other providers and backends are unverified.
 
 ## Install with Nix
 
-Blood fetches package sources, not native libraries. Use the same version for both. For the keyring or both clients, run this from your application directory:
+Blood fetches package sources, not native libraries. Use the same version for both. If you use the keyring, run this from your application directory:
 
 ```sh
-nix develop github:lanice/blood-freedesktop/v0.1.5#secrets  # keyring or both clients
+nix develop github:lanice/blood-freedesktop/v0.1.6#secrets  # keyring, alone or with other clients
 ```
 
-For the file chooser alone, use `#portal` instead of `#secrets`. Continue with [Add the packages](#add-the-packages).
+For the file chooser and notifications without the keyring, use `#portal` instead of `#secrets`. Continue with [Add the packages](#add-the-packages).
 
 ## Without Nix
 
 Check out the native sources:
 
 ```sh
-git clone --branch v0.1.5 https://github.com/lanice/blood-freedesktop.git
+git clone --branch v0.1.6 https://github.com/lanice/blood-freedesktop.git
 cd blood-freedesktop
 ```
 
@@ -41,14 +41,14 @@ clang -std=c17 -O2 -fPIC -c secrets/crypto.c -o "$native/crypto.o"
 ar rcs "$native/libblood_secrets.a" "$native/crypto.o"
 ```
 
-The package manifests request `-lblood_session` and, for secrets, `-lblood_secrets -lcrypto`. The runtime loader must also find `libcrypto.so.3` for secrets. Portal alone does not need OpenSSL.
+The package manifests request `-lblood_session` and, for secrets, `-lblood_secrets -lcrypto`. The runtime loader must also find `libcrypto.so.3` for secrets. The portal and notify packages add no native libraries of their own and do not need OpenSSL.
 
 ## Add the packages
 
 In your application directory, add the shared session package once:
 
 ```sh
-blood pkg add github:lanice/blood-freedesktop@v0.1.5 \
+blood pkg add github:lanice/blood-freedesktop@v0.1.6 \
   --name freedesktop.session --path session --caps Clock,Env --allow-ffi
 ```
 
@@ -56,18 +56,22 @@ Run the command for each client you need:
 
 ```sh
 # Keyring
-blood pkg add github:lanice/blood-freedesktop@v0.1.5 \
+blood pkg add github:lanice/blood-freedesktop@v0.1.6 \
   --name freedesktop.secrets --path secrets --caps Clock,Env --allow-ffi
 
 # File chooser
-blood pkg add github:lanice/blood-freedesktop@v0.1.5 \
+blood pkg add github:lanice/blood-freedesktop@v0.1.6 \
   --name freedesktop.portal --path portal --caps Clock,Env,Random --allow-ffi
+
+# Notifications
+blood pkg add github:lanice/blood-freedesktop@v0.1.6 \
+  --name freedesktop.notify --path notify --caps Clock,Env --allow-ffi
 ```
 
 Run `blood pkg lock` and `blood check`. Commit `package.blood` and `package.lock` together.
 
 - Grant `.Clock` and `.Env` to the application and each package. Add `.Random` to the application and portal if using the chooser. `.Stdio` is for the example diagnostics only.
-- Allow FFI on **each** direct dependency, including portal because it uses the session binding. No `.Net` or separate grant for `dbus` is needed. `dbus.io` is only used in tests here.
+- Allow FFI on **each** direct dependency, including portal and notify because they use the session binding. No `.Net` or separate grant for `dbus` is needed. `dbus.io` is only used in tests here.
 
 ## Choose a file or directory
 
@@ -87,6 +91,27 @@ match freedesktop.portal.open(session, options, { => false }) {
 `parent` defaults to `""`. Supply a portal identifier such as `x11:1a2b` or `wayland:` followed by an exported handle you keep alive. Filters guide the picker; validate the file before reading it. A successful result owns one absolute UTF-8 path. `local_path` decodes local `file:` URIs once, preserves `+` and whitespace, and rejects remote authorities other than `localhost`, encoded separators, NULs, queries and fragments. It does not check existence or permissions.
 
 Only `Unavailable` guarantees no `OpenFile` was issued. A toolkit fallback is safe there if the job is still wanted. Do not open another dialog on `Dismissed`, `Ended`, `Cancelled`, `Timeout`, `Lost`, `Invalid`, `UnsupportedUri` or `Failed`.
+
+## Send a notification
+
+Inside `provide { std.sys.Host, freedesktop.session.Socket }`:
+
+```blood
+let session = freedesktop.session.Options { timeout_ms: 5000, ..freedesktop.session.Options.current() }
+let failure = freedesktop.notify.Notification { summary: "Couldn't open a window", body: "No display was found.",
+    app_name: "Example", icon: "dialog-error", urgency: .Critical, desktop_entry: "org.example.App" }
+match freedesktop.notify.send(session, failure, { => false }) {
+    .Ok(_) => 0
+    .Err(.Unavailable) => 2
+    .Err(_) => 1
+}
+```
+
+Only `summary` is required. `icon` is an icon theme name or a `file:` URI, and `desktop_entry` is the desktop file name without `.desktop`. `urgency` is `.Low`, `.Normal` (the default) or `.Critical`. All text together may take up to 65,536 bytes, without NULs.
+
+Write `body` as plain text. `send` asks the server for its capabilities and escapes `&`, `<` and `>` only if it advertises `body-markup`. `Ok` means the server accepted the notification, not that it was visible: do-not-disturb settings still apply. The server chooses how long it stays.
+
+`Unavailable` means there is no session bus or no notification service, and that no `Notify` was issued. After `Cancelled`, `Timeout`, `Lost`, `Invalid` or `Failed` the notification may already be on screen. There are no actions, replacement or closing.
 
 ## Store, read and remove an item
 
